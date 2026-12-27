@@ -3,7 +3,7 @@ const { randomBytes } = require('crypto');
 const { authMiddleware } = require('./auth');
 const { get, run } = require('./db');
 const { encrypt } = require('./crypto');
-const { refreshUser, refreshAllUsers } = require('./widget-refresh');
+const { refreshUser, refreshAllUsers, readForApp } = require('./widget-refresh');
 const { coachEvents } = require('./watch');
 
 const router = express.Router();
@@ -43,6 +43,20 @@ router.post('/snapshot', authMiddleware, async (req, res) => {
     res.json({ success: true, token, watch: done?.watch || (done ? { status: done.status === 'no-credentials' ? 'off' : 'error' } : null) });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+/** GET /api/widget/data?oldest&newest&until — training data for the app, when the browser can't get it itself. */
+router.get('/data', authMiddleware, async (req, res) => {
+  try {
+    const { oldest, newest, until } = req.query;
+    if (![oldest, newest, until].every(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')))) return res.status(400).json({ error: 'Dates invalides' });
+    const floor = new Date(Date.now() - 200 * 86400000).toISOString().slice(0, 10);
+    const data = await readForApp(req.userId, { oldest: oldest < floor ? floor : oldest, newest, until });
+    if (!data) return res.status(404).json({ error: 'Aucune clé Intervals.icu sur le serveur' });
+    res.set('Cache-Control', 'no-store').json(data);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
   }
 });
 

@@ -222,6 +222,10 @@ class BackendService {
         return this.request('DELETE', '/mcp/key');
     }
 
+    async getTrainingData(oldest, newest, until) {
+        return this.request('GET', `/widget/data?oldest=${oldest}&newest=${newest}&until=${until}`);
+    }
+
     async getCoachEvents() {
         return (await this.request('GET', '/widget/events')).events || [];
     }
