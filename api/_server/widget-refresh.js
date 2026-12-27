@@ -6,7 +6,7 @@
 const axios = require('axios');
 const { get, run, all } = require('./db');
 const { decrypt } = require('./crypto');
-const { profileFromData, weekRanges, computeDay, buildSnapshot, buildOutlook, watchAhead, restoreEvents } = require('../_lib/daily-plan');
+const { curveRanges, profileFromData, weekRanges, computeDay, buildSnapshot, buildOutlook, watchAhead, restoreEvents } = require('../_lib/daily-plan');
 const { coachEvents, syncToday, syncAhead } = require('./watch');
 
 const ICU = 'https://intervals.icu/api/v1';
@@ -42,7 +42,7 @@ async function fetchIntervals(athleteId, apiKey, today) {
     q(`/athlete/${athleteId}/events`, { oldest: shift(-90), newest: shift(200) }),
     q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', start: '2010-01-01', end: today }),
     q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: '42d' }),
-    q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: '1y' }),
+    q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: curveRanges(today).join(',') }),
   ]);
   if (wellness.status === 'rejected' && activities.status === 'rejected') {
     throw new Error(`Intervals.icu: ${wellness.reason?.response?.status || wellness.reason?.message}`);
@@ -161,7 +161,7 @@ async function readForApp(userId, { oldest, newest, until }) {
     call('get', '/events', { oldest, newest: until }),
     soft(call('get', '/power-curves', { type: 'Ride', start: '2010-01-01', end: newest })),
     soft(call('get', '/power-curves', { type: 'Ride', curves: '42d' })),
-    soft(call('get', '/power-curves', { type: 'Ride', curves: '1y' })),
+    soft(call('get', '/power-curves', { type: 'Ride', curves: curveRanges(newest).join(',') })),
     coachEvents(userId),
   ]);
   return { wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEvents: coachEventRows };

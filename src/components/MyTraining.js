@@ -3,6 +3,8 @@ import { readTraining, hm } from '../services/personal';
 import { localDayKey, mergeCalendar, isRace, dayOf } from '../services/dailyPlan';
 import SeasonCard from './SeasonCard';
 import LearnedCard from './LearnedCard';
+import PowerCurves from './PowerCurves';
+import { readPower } from '../services/powerReading';
 import { useSeasonPlan } from '../services/useSeasonPlan';
 
 const short = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'numeric' });
@@ -11,7 +13,8 @@ const short = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('fr-FR', {
 export default function MyTraining({ activities, wellness, events, plannedEvents, loading, recentCurve = null, yearCurve = null, athlete, onAddRace, more = [] }) {
   const today = localDayKey();
   const curves = useMemo(() => ({ list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] }), [recentCurve, yearCurve]);
-  const r = useMemo(() => readTraining({ activities, wellness, curves, today }), [activities, wellness, curves, today]);
+  const reading = useMemo(() => readPower({ yearCurve, activities, weight: Number(athlete?.icu_weight || athlete?.weight) || null }), [yearCurve, activities, athlete]);
+  const r = useMemo(() => readTraining({ activities, wellness, curves, reading, today }), [activities, wellness, curves, reading, today]);
   const season = useSeasonPlan({ activities, wellness, events, plannedEvents, recentCurve, yearCurve });
   const race = useMemo(() => mergeCalendar(plannedEvents || [], events || []).filter(e => isRace(e) && dayOf(e) >= today)
     .sort((a, b) => dayOf(a).localeCompare(dayOf(b)))[0], [events, plannedEvents, today]);
@@ -36,6 +39,8 @@ export default function MyTraining({ activities, wellness, events, plannedEvents
         {race && <p className="mytrain-race">{race.name || race.title} : {raceDays === 0 ? 'aujourd’hui' : raceDays === 1 ? 'demain' : `dans ${raceDays} jours`}</p>}
       </section>
 
+      <PowerCurves reading={reading} fitness={r.fitness} />
+
       {r.todo.length > 0 && (
         <section className="card">
           <h2>Quoi faire maintenant</h2>
@@ -46,20 +51,6 @@ export default function MyTraining({ activities, wellness, events, plannedEvents
       <SeasonCard season={season} athlete={athlete} onAddRace={onAddRace} />
 
       <LearnedCard activities={activities} wellness={wellness} responder={season.responder} />
-
-      {r.power.length > 0 && (
-        <section className="card">
-          <h2>Ta puissance, comparée à ta meilleure année</h2>
-          {r.power.map(p => (
-            <div key={p.secs} className={`mytrain-power${r.weakest?.secs === p.secs ? ' is-weak' : ''}`}>
-              <span>{p.label}</span>
-              <div><i style={{ width: `${Math.min(100, p.pct)}%` }} /></div>
-              <b>{p.now} W</b><small>sur {p.best}</small>
-            </div>
-          ))}
-          <p className="mytrain-note">Meilleurs efforts des 42 derniers jours. {r.now.withPower < r.now.rides ? `Sur 4 semaines, ${r.now.withPower} de tes ${r.now.rides} sorties ont la puissance : un effort fait sans capteur ne compte pas ici.` : ''}</p>
-        </section>
-      )}
 
       <section className="card">
         <h2>Tes 8 dernières semaines</h2>

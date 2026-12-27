@@ -16,7 +16,7 @@ const { get, run } = require('./db');
 const { decrypt } = require('./crypto');
 const { refreshUser, dayInZone, icuCall } = require('./widget-refresh');
 const { coachEvents, remember, forget } = require('./watch');
-const { profileFromData, weekRanges, weeklyHistory } = require('../_lib/daily-plan');
+const { curveRanges, profileFromData, weekRanges, weeklyHistory } = require('../_lib/daily-plan');
 const { TYPES, toEvent } = require('../_lib/claude-session');
 
 const router = express.Router();
@@ -161,7 +161,7 @@ const HANDLERS = {
       s.call('get', '/wellness', range),
       s.call('get', '/activities', range),
       s.call('get', '').catch(() => null),
-      s.call('get', '/power-curves', { type: 'Ride', curves: '42d,1y' }).catch(() => null),
+      s.call('get', '/power-curves', { type: 'Ride', curves: ['42d', ...curveRanges(s.today)].join(',') }).catch(() => null),
     ]);
     const ride = (athlete?.sportSettings || []).find(x => (x.types || []).some(t => /Ride/.test(t)));
     return {

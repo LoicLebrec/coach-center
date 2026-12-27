@@ -3504,3 +3504,19 @@ details.today-plan-edit[open] > summary { margin-bottom: 8px; }
 
 .season .season-choices li b .season-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 8px 0 0; background: var(--accent-green); vertical-align: 1px; }
 .season .season-choices li.is-no b .season-dot { background: none; box-shadow: inset 0 0 0 2px var(--text-2); }
+
+.pc-read { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 6px; font-size: 15px; color: var(--text-0); }
+.pc-read span { display: inline-flex; align-items: baseline; gap: 5px; } .pc-read small { font-size: 13px; color: var(--text-2); }
+.pc-read i { width: 14px; height: 4px; border-radius: 2px; align-self: center; background: var(--accent-green); } .pc-read i.usual { background: var(--text-2); } .pc-read i.year { background: var(--accent-orange); }
+.pc-chart { display: block; width: 100%; height: auto; touch-action: pan-y; cursor: crosshair; } .pc-chart text { font-size: 11px; fill: var(--text-2); }
+.pc-grid { stroke: var(--border); stroke-width: 1; } .pc-at { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 3 3; }
+.pc-chart path { fill: none; stroke-linejoin: round; } .pc-now { stroke: var(--accent-green); stroke-width: 3; } .pc-usual { stroke: var(--text-2); stroke-width: 1.8; } .pc-year { stroke: var(--accent-orange); stroke-width: 1.6; stroke-dasharray: 5 3; }
+.pc-story { margin: 10px 0 6px; padding-left: 18px; font-size: 15px; line-height: 1.5; color: var(--text-1); } .pc-story li { margin: 5px 0; }
+.pc-row { border-top: 1px solid var(--border); }
+.pc-row button { display: grid; grid-template-columns: minmax(0, 1.25fr) 64px 72px 82px; gap: 8px; align-items: center; width: 100%; min-height: 52px; padding: 7px 0; background: none; border: 0; font: inherit; text-align: left; color: var(--text-0); cursor: pointer; }
+.pc-row b, .pc-row small { display: block; } .pc-row b { font-size: 15px; } .pc-row small { font-size: 13px; color: var(--text-2); line-height: 1.25; }
+.pc-row span:nth-child(2) small { white-space: nowrap; }
+.pc-row em { font-style: normal; font-size: 13px; line-height: 1.25; text-align: right; color: var(--text-1); } .pc-row.is-up em { color: var(--accent-green); font-weight: 600; } .pc-row.is-down em { color: var(--accent-orange); font-weight: 600; }
+.pc-more { padding: 2px 0 12px; } .pc-more p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-1); }
+.pc-trend { display: flex; gap: 5px; align-items: flex-end; } .pc-trend div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.pc-trend i { display: block; width: 100%; max-width: 30px; border-radius: 4px 4px 0 0; background: var(--bg-3); } .pc-trend i.now { background: var(--accent-green); } .pc-trend small { font-size: 12px; } .pc-trend span { font-size: 11px; color: var(--text-2); }

@@ -16,12 +16,14 @@ import { num } from './number';
 import { autoPlan, priorityOf } from './autoPlan';
 import { powerNow } from './personal';
 import { readSleep } from './sleep';
+import { readPower } from './powerReading';
 import { chooseRaces, restWeeks, weekendAdvice } from './raceChoice';
 import { ZONE_PCT, personalTargets, recentEftp } from './targets';
 import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
 
 export { ZONE_PCT, groupSets, sessionText };
 export { profileFromData, weekRanges, weeklyHistory } from './responderProfile';
+export { curveRanges } from './powerReading';
 export const TYPE_LABELS = {
   recovery: 'Récupération', endurance: 'Endurance', durability: 'Durabilité', tempo: 'Tempo', force: 'Force',
   sweetspot: 'Sous le seuil', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
@@ -384,7 +386,7 @@ export function withRaceChoice({ plannedEvents = [], events = [], activities = [
 export function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, checkin, choice = null, today, weeks = 4 }) {
   const c = choice || withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
-  const plan = autoPlan({ activities, wellness, events: mergeCalendar(c.plannedEvents, c.events), skipped: c.skipped, availability, power: powerNow(both), responder, shock: season?.shock === true, today, weeks });
+  const plan = autoPlan({ activities, wellness, events: mergeCalendar(c.plannedEvents, c.events), skipped: c.skipped, availability, power: powerNow(both), reading: readPower({ yearCurve, activities }), responder, shock: season?.shock === true, today, weeks });
   return { ...plan, choices: c.choices, weekends: c.weekends };
 }
 
@@ -487,7 +489,7 @@ export function computeDay({
   // checkin.minutes is the pre-availability way of saying "short on time today".
   const timeCap = [avail ? null : checkin.minutes, num(avail?.minutes)].filter(Boolean);
   const ftp = num(athlete?.icu_ftp) || num(athlete?.ftp) || null;
-  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve });
+  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve, reading: readPower({ yearCurve, activities }) });
   const adapted = cal.race || base.rest ? null : adaptWorkout(base, readiness.level, timeCap.length ? Math.min(...timeCap) : null, seasonState.phase);
   const strengthKind = week.find(d => d.date === today)?.strength || null;
   const strength = cal.race ? null : adaptStrength(strengthKind, strengthLevel(seasonState), readiness.level);
@@ -519,7 +521,7 @@ export function buildOutlook({ season, plannedEvents = [], events = [], weakness
   const overrides = season?.dayOverrides || {};
   const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, choice, today, weeks }) : null;
   const ftp = num(athlete?.icu_ftp) || num(athlete?.ftp) || null;
-  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve });
+  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve, reading: readPower({ yearCurve, activities }) });
   const mine = (bs) => bs.map(b => ({ ...b, label: blockLabel(b), pct: b.pct || targets.zones[b.zone] }));
 
   return Array.from({ length: weeks }, (_, w) => {
