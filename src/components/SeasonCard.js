@@ -7,7 +7,7 @@ const h = (min) => `${Math.round(min / 30) / 2} h`.replace('.', ',');
 
 /** The season ahead, week by week, and what it rests on. */
 export default function SeasonCard({ season, athlete, onAddRace }) {
-  const { plan, shock, setShock } = season;
+  const { plan, shock, setShock, answerRace } = season;
   if (plan === undefined) return null;
   if (!plan) return <section className="card"><h2>Ton plan</h2><p className="mytrain-note">Tu as choisi la phase à la main. Remets « Automatique » dans Aujourd’hui, « Comprendre ma forme et mon plan », pour que l’app construise la saison.</p></section>;
   const max = Math.max(...plan.weeks.map(w => w.planned), 1);
@@ -16,6 +16,26 @@ export default function SeasonCard({ season, athlete, onAddRace }) {
       <h2>Ton plan</h2>
       <p className="season-lead">Construit sur tes {plan.habits.weeks} dernières semaines réelles{'\u00a0'}: {plan.habits.recent} de charge par semaine, {plan.habits.perWeek} jours de vélo.</p>
       {plan.assumptions.map(a => <p key={a} className="season-assume">{a}</p>)}
+      {plan.choices.length > 0 && (
+        <div className="season-choices">
+          <h3>Tes courses : j’y vais ou pas ?</h3>
+          <ul>
+            {plan.choices.slice(0, 12).map(c => (
+              <li key={c.date + c.name} className={c.go ? 'is-go' : 'is-no'}>
+                <span className="season-date">{d(c.date)}</span>
+                <div>
+                  <b>{c.go ? 'Cours' : 'Ne cours pas'}{'\u00a0'}: {c.name}</b>
+                  <span>{c.reason}</span>
+                  {c.by === 'you'
+                    ? <button type="button" className="season-link" onClick={() => answerRace(c.date, null)}>Laisser l’app décider</button>
+                    : <button type="button" className="season-link" onClick={() => answerRace(c.date, c.go ? 'skip' : 'run')}>{c.go ? 'Je préfère ne pas la courir' : 'Je la cours quand même'}</button>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="mytrain-note">L’app revoit son avis deux jours avant chaque course, selon ta fatigue, ton pouls de repos et ton sommeil. Tu gardes le dernier mot.</p>
+        </div>
+      )}
       <ol>
         {plan.weeks.map(w => (
           <li key={w.start} className={`is-${w.kind}`}>

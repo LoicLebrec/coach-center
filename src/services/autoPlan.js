@@ -150,13 +150,16 @@ function placeKeys(days, count, blocked) {
  * events: merged calendar (races and sessions planned by someone). availability: { day: { off } | { minutes } }.
  * power: powerNow() rows [{ secs, pct, now, best }]. Returns { weeks: [{ start, state, days, load, … }], habits, assumptions }.
  */
-export function autoPlan({ activities = [], wellness = [], events = [], availability = {}, power = [], responder = null, shock = false, today, weeks: count = 4 }) {
+export function autoPlan({ activities = [], wellness = [], events = [], skipped = [], availability = {}, power = [], responder = null, shock = false, today, weeks: count = 4 }) {
   const isRaceEv = (e) => { const k = String(e?.kind || e?.category || '').toLowerCase(); return k === 'race' || k.startsWith('race_'); };
   const allRaces = events.filter(isRaceEv).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   const races = allRaces.filter(r => dayOf(r) >= today); const past = allRaces.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -90));
   const planned = new Map(events.filter(e => !isRaceEv(e) && dayOf(e) >= today).map(e => [dayOf(e), e]));
   const habits = readHabits(activities, today);
-  const { cxEnd, roadStart, assumptions } = readSeason({ races, past, activities, today });
+  const { cxEnd, roadStart, assumptions } = readSeason({
+    // A race left out still says when the season runs.
+    races: [...races, ...skipped].sort((a, b) => dayOf(a).localeCompare(dayOf(b))), past, activities, today,
+  });
   if (habits.weeks < 3) assumptions.push('Moins de 3 semaines de sorties : le volume est prudent et s’ajustera.');
 
   const w = wellness.filter(x => x?.id && x.id < today).sort((a, b) => a.id.localeCompare(b.id)).pop();

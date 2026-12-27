@@ -728,8 +728,8 @@ export default function Today({
   } = day;
   const outlook = useMemo(() => buildOutlook({
     season, plannedEvents, events, weaknesses: day.weaknesses, today, weeks: 4, responder, availability, feedback,
-    activities, wellness, athlete, recentCurve, yearCurve,
-  }), [activities, wellness, athlete, recentCurve, yearCurve, season, plannedEvents, events, day.weaknesses, today, responder, availability, feedback]);
+    activities, wellness, athlete, recentCurve, yearCurve, checkin,
+  }), [checkin, activities, wellness, athlete, recentCurve, yearCurve, season, plannedEvents, events, day.weaknesses, today, responder, availability, feedback]);
 
   // Keep what was prescribed today so the session analysis can compare the ride to it.
   // The prescription is built from the start-of-day state, so it stays put once ridden.
@@ -888,6 +888,10 @@ export default function Today({
             </div>
           </div>
         )}
+
+        {(day.choices || []).filter(c => c.soon && c.by === 'app' && (!c.go || /mais/.test(c.reason))).map(c => (
+          <p key={c.date} className="today-verdict-short"><b>{c.go ? `${c.name} : tu peux y aller.` : `${c.name} : n’y va pas.`}</b> {c.reason} Tu peux changer d’avis dans Analyse.</p>
+        ))}
 
         {todayReview && (
           <div className="today-done">

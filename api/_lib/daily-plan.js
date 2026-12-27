@@ -2113,13 +2113,16 @@ function placeKeys(days, count, blocked) {
  * events: merged calendar (races and sessions planned by someone). availability: { day: { off } | { minutes } }.
  * power: powerNow() rows [{ secs, pct, now, best }]. Returns { weeks: [{ start, state, days, load, … }], habits, assumptions }.
  */
-function autoPlan({ activities = [], wellness = [], events = [], availability = {}, power = [], responder = null, shock = false, today, weeks: count = 4 }) {
+function autoPlan({ activities = [], wellness = [], events = [], skipped = [], availability = {}, power = [], responder = null, shock = false, today, weeks: count = 4 }) {
   const isRaceEv = (e) => { const k = String(e?.kind || e?.category || '').toLowerCase(); return k === 'race' || k.startsWith('race_'); };
   const allRaces = events.filter(isRaceEv).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   const races = allRaces.filter(r => dayOf(r) >= today); const past = allRaces.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -90));
   const planned = new Map(events.filter(e => !isRaceEv(e) && dayOf(e) >= today).map(e => [dayOf(e), e]));
   const habits = readHabits(activities, today);
-  const { cxEnd, roadStart, assumptions } = readSeason({ races, past, activities, today });
+  const { cxEnd, roadStart, assumptions } = readSeason({
+    // A race left out still says when the season runs.
+    races: [...races, ...skipped].sort((a, b) => dayOf(a).localeCompare(dayOf(b))), past, activities, today,
+  });
   if (habits.weeks < 3) assumptions.push('Moins de 3 semaines de sorties : le volume est prudent et s’ajustera.');
 
   const w = wellness.filter(x => x?.id && x.id < today).sort((a, b) => a.id.localeCompare(b.id)).pop();
@@ -2548,6 +2551,111 @@ function readSleep(wellness = [], today) {
 
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   chooseRaces: () => (/* binding */ chooseRaces),
+/* harmony export */   tiredness: () => (/* binding */ tiredness)
+/* harmony export */ });
+/* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(7);
+/* harmony import */ var _sleep__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(10);
+/**
+ * Which of the races in the calendar to ride, so that rest and the main goals come first.
+ *
+ * The far calendar gives stable answers (spacing, weekends in a row, distance to a goal). The state
+ * of the last days only speaks from two days before the race. The athlete's own answer always wins.
+ * Spacing: markers of muscle damage are still raised 72 h after a 130 km race (Rodrigues 2016).
+ * The number of weekends in a row is a coaching choice, not a measured limit.
+ */
+
+
+
+const dayOf = (e) => String(e?.start_date_local || e?.date || '').slice(0, 10);
+const at = (k) => Date.parse(`${k}T12:00:00Z`);
+const diff = (a, b) => Math.round((at(b) - at(a)) / 86400000);
+const add = (k, n) => new Date(at(k) + n * 86400000).toISOString().slice(0, 10);
+const monday = (k) => add(k, -((new Date(at(k)).getUTCDay() + 6) % 7));
+const prio = (e) => (/^[ABC]$/.test(e?.priority || '') ? e.priority : /RACE_([ABC])/i.exec(e?.category || '')?.[1]?.toUpperCase() || 'B');
+const RANK = { A: 3, B: 2, C: 1 };
+const nameOf = (e) => e.name || e.title || 'la course';
+
+/** Signs that the last days weigh: { signs: [text], sick }. */
+function tiredness({ wellness = [], checkin = {}, today }) {
+  const w = wellness.filter(x => x.id && x.id <= today).sort((a, b) => a.id.localeCompare(b.id));
+  const last = [...w].reverse().find(x => (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(x.icu_ctl ?? x.ctl) != null); const signs = [];
+  const form = last && diff(last.id, today) <= 3 ? (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(last.icu_ctl ?? last.ctl) - (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(last.icu_atl ?? last.atl) : null;
+  if (form != null && form <= -20) signs.push(`ta fatigue est haute (forme ${Math.round(form)})`);
+  const hr = (from, to) => w.filter(x => (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(x.restingHR) && diff(x.id, today) >= from && diff(x.id, today) <= to).map(x => (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(x.restingHR));
+  const mean = (l) => l.reduce((s, x) => s + x, 0) / l.length; const now = hr(0, 1); const base = hr(3, 30);
+  if (now.length && base.length >= 10 && mean(now) - mean(base) >= 5) signs.push(`ton pouls de repos est à ${Math.round(mean(now))}, contre ${Math.round(mean(base))} d’habitude`);
+  const sleep = (0,_sleep__WEBPACK_IMPORTED_MODULE_1__.readSleep)(wellness, today);
+  if (checkin.sleep !== 'good' && sleep.delta <= -28) signs.push('tu as très peu dormi');
+  if (checkin.legs === 'heavy') signs.push('tu as les jambes lourdes');
+  return { signs, sick: !!checkin.sick };
+}
+
+/**
+ * races: every race event, past and coming. answers: { day: 'run' | 'skip' } given by the athlete.
+ * Returns one row per coming race: { date, name, priority, go, reason, by: 'app' | 'you', soon }.
+ */
+function chooseRaces({ races = [], activities = [], wellness = [], checkin = {}, answers = {}, today }) {
+  const sorted = [...races].sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || RANK[prio(b)] - RANK[prio(a)]);
+  const rode = new Set(activities.filter(a => ((0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.moving_time) || 0) >= 900).map(dayOf));
+  const past = sorted.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -35) && rode.has(dayOf(r)));
+  const rows = sorted.filter(r => dayOf(r) >= today).map(r => {
+    const date = dayOf(r); const said = answers[date];
+    return { date, name: nameOf(r), priority: prio(r), go: said !== 'skip', by: said ? 'you' : 'app', reason: said === 'skip' ? 'Tu as choisi de ne pas la courir.' : said === 'run' ? 'Tu as choisi de la courir.' : null, soon: diff(today, date) <= 2 };
+  });
+  const free = (r) => r.go && r.by === 'app' && r.priority !== 'A';
+  const no = (r, reason) => { r.go = false; r.reason = reason; };
+  const goals = rows.filter(r => r.go && r.priority === 'A');
+
+  // 1. Fresh for the goal, rested after it.
+  for (const r of rows.filter(free)) {
+    const g = goals.find(x => diff(r.date, x.date) >= 0 && diff(r.date, x.date) <= 6 && x !== r);
+    if (g) { no(r, `Trop près de ${g.name}, ton objectif : garde ta fraîcheur.`); continue; }
+    const p = [...past.filter(x => prio(x) === 'A').map(x => ({ date: dayOf(x), name: nameOf(x) })), ...goals].find(x => diff(x.date, r.date) >= 1 && diff(x.date, r.date) <= 4);
+    if (p) no(r, `Juste après ${p.name} : récupère d’abord.`);
+  }
+  // 2. Three days at least between two races: the more important one stays.
+  for (let i = 0; i < rows.length; i++) {
+    const b = rows[i]; if (!b.go) continue;
+    const before = past.map(x => ({ date: dayOf(x), name: nameOf(x), done: true })).concat(rows.slice(0, i).filter(x => x.go)).filter(x => diff(x.date, b.date) < 3).pop();
+    if (!before) continue;
+    if (!before.done && free(before) && RANK[b.priority] > RANK[before.priority]) no(before, `Moins de 3 jours avant ${b.name}, plus importante pour toi.`);
+    else if (free(b)) no(b, `Moins de 3 jours après ${before.name} : tu n’aurais pas récupéré.`);
+    else if (!before.done && free(before)) no(before, `Moins de 3 jours avant ${b.name}.`);
+  }
+  // 3. No more than three weeks of racing in a row: the least important race gives way.
+  const weeksPast = new Set(past.map(x => monday(dayOf(x))));
+  for (let guard = 0; guard < 60; guard++) {
+    const by = new Map(); rows.filter(r => r.go).forEach(r => { const m = monday(r.date); by.set(m, [...(by.get(m) || []), r]); });
+    const raced = (m) => by.has(m) || weeksPast.has(m);
+    const run = [...by.keys()].sort().map(m => [m, add(m, 7), add(m, 14), add(m, 21)]).concat([...weeksPast].sort().map(m => [m, add(m, 7), add(m, 14), add(m, 21)]))
+      .filter(w => w.every(raced)).sort((a, b) => a[0].localeCompare(b[0]))
+      .map(w => w.filter(m => by.has(m) && by.get(m).every(free)))
+      .find(w => w.length);
+    if (!run) break;
+    const weight = (m) => Math.max(...by.get(m).map(r => RANK[r.priority]));
+    // Least important first; between equals the latest, so what is already decided stays.
+    const pick = [...run].sort((a, b) => weight(a) - weight(b) || b.localeCompare(a))[0];
+    by.get(pick).forEach(r => no(r, 'Quatre semaines de course à la suite : celle-ci laisse la place au repos et au travail de fond.'));
+  }
+  // 4. The last two days.
+  const { signs, sick } = tiredness({ wellness, checkin, today });
+  for (const r of rows.filter(x => x.soon && x.go && x.by === 'app')) {
+    if (sick) no(r, 'Tu es malade ou tu as mal : ne cours pas.');
+    else if (r.priority !== 'A' && (signs.length >= 2 || (signs.length === 1 && r.priority === 'C'))) no(r, `Repose-toi : ${signs.join(', et ')}.`);
+    else if (signs.length) r.reason = `Tu peux courir, mais ${signs.join(', et ')} : pars prudemment.`;
+  }
+  rows.filter(r => r.go && !r.reason).forEach(r => { r.reason = r.priority === 'A' ? 'C’est ton objectif.' : r.priority === 'C' ? 'Cours-la pour t’entraîner, sans regarder le résultat.' : 'Bien placée dans ton plan.'; });
+  return rows;
+}
+
+
+/***/ }),
+/* 12 */
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   ZONE_PCT: () => (/* binding */ ZONE_PCT),
 /* harmony export */   personalTargets: () => (/* binding */ personalTargets),
 /* harmony export */   recentEftp: () => (/* binding */ recentEftp)
@@ -2598,7 +2706,7 @@ function personalTargets({ ftp, eftp = null, recentCurve = null }) {
 
 
 /***/ }),
-/* 12 */
+/* 13 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -2609,7 +2717,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   groupSets: () => (/* binding */ groupSets),
 /* harmony export */   sessionText: () => (/* binding */ sessionText)
 /* harmony export */ });
-/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(11);
+/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(12);
 /** Session blocks ↔ the workout text Intervals.icu turns into steps on the watch. */
 
 
@@ -2679,7 +2787,7 @@ function sessionText(blocks, notes = '') {
 
 
 /***/ }),
-/* 13 */
+/* 14 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -2694,7 +2802,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   weeklyBests: () => (/* binding */ weeklyBests),
 /* harmony export */   weeklyHistory: () => (/* binding */ weeklyHistory)
 /* harmony export */ });
-/* harmony import */ var _data_responderModel_json__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(14);
+/* harmony import */ var _data_responderModel_json__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(15);
 /**
  * Responder profile — how this rider's power responds to training blocks,
  * compared with ~1,400 GoldenCheetah riders. Deterministic, no LLM.
@@ -3006,7 +3114,7 @@ const TRAIT_TEXT = {
 
 
 /***/ }),
-/* 14 */
+/* 15 */
 /***/ ((module) => {
 
 module.exports = /*#__PURE__*/JSON.parse('{"version":1,"response_features":["tss_wk","hours_wk","z4_h_wk","z5_h_wk","z67_h_wk","rest_days","ramp","monotony"],"method":"own","min_blocks":13,"durations":{"5s":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_5s","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.888368,3.632586,2.083471,0.690437,0.679711,0.14333,2.531485,151.416847,1.939087,0.492212,0.339892,0.193487,0.222803,0.303742,0.457434,0.20579,3.71374,2.599844,0.135249],"coef":[-0.006188,-0.005084,0.021735,0.011105,-0.00821,-0.074145,-0.004458,0.0148,0.003027,-0.003897,-0.001067,-0.003435,0.008661,0.004047,0.000485,-0.003972,-0.00649,-0.004955,-0.001234],"intercept":0,"lambda":1000,"delta_sd":[0.00141,0.001431,0.001463,0.001515,0.001604,0.0014,0.001058,0.001388]},"1m":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_1m","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.889748,3.638943,2.08459,0.689033,0.68245,0.121398,2.490736,150.212966,1.899317,0.489338,0.338905,0.194806,0.221167,0.309965,0.457549,0.204723,3.701264,2.598518,0.133571],"coef":[0.00161,-0.005406,0.031996,0.009714,-0.011999,-0.089765,-0.008192,0.029006,0.002095,-0.004289,-0.004207,-0.005007,0.008768,0.004119,-0.000334,-0.003619,-0.004433,-0.006147,0.001257],"intercept":0,"lambda":1000,"delta_sd":[0.001234,0.001176,0.0012,0.001266,0.001467,0.001266,0.0009,0.001195]},"5m":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_5m","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.896439,3.634102,2.091574,0.690445,0.681667,0.091839,2.497403,150.272312,1.904677,0.490752,0.339957,0.194429,0.220646,0.312403,0.457525,0.205109,3.713535,2.593505,0.137953],"coef":[0.000091,-0.004692,0.027238,0.009866,-0.006326,-0.066535,-0.002841,0.016336,-0.000098,-0.00131,-0.000702,0.00012,0.001439,0.004996,-0.000592,-0.004004,-0.007711,-0.00353,0.001703],"intercept":0,"lambda":1000,"delta_sd":[0.000958,0.000974,0.000926,0.000943,0.001084,0.000996,0.000678,0.000933]},"20m":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_20m","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.884064,3.630151,2.091637,0.691003,0.681396,0.093682,2.509588,150.285604,1.922278,0.488381,0.339199,0.19394,0.220992,0.312196,0.457681,0.205158,3.713144,2.594582,0.138214],"coef":[-0.001709,-0.004679,0.030477,0.008614,-0.002533,-0.067253,-0.00759,0.014672,0.001838,-0.000009,0.003465,0.001557,-0.001878,0.005409,-0.000863,-0.00384,-0.011039,-0.00285,0.00123],"intercept":0,"lambda":300,"delta_sd":[0.002182,0.002388,0.002126,0.002123,0.002652,0.002529,0.00196,0.002262]}},"types":[{"id":0,"athletes":360,"delta":{"5s":[0.000479,0.000368,0.000345,0.000496,0.000534,-0.000308,-0.000038,0.000247],"1m":[0.000429,0.000251,0.000337,0.00047,0.000487,-0.000082,0.000009,0.000041],"5m":[0.000179,0.000031,0.000171,0.000266,0.00027,0.000135,-0.000031,-0.000125],"20m":[0.000211,-0.0002,0.000298,0.000523,0.000514,0.000891,-0.000154,-0.00065]}},{"id":1,"athletes":232,"delta":{"5s":[-0.000105,-0.000021,-0.000153,-0.000216,-0.000236,0.000045,0.000071,-0.000078],"1m":[0.000161,0.000247,0.000164,0.000114,0.000045,-0.000355,-0.000019,0.000306],"5m":[0.000406,0.000462,0.000327,0.000294,0.000175,-0.000579,0.000143,0.000516],"20m":[0.001439,0.001644,0.001095,0.000942,0.000539,-0.002233,0.000544,0.001968]}},{"id":2,"athletes":299,"delta":{"5s":[-0.00049,-0.000416,-0.000351,-0.000454,-0.000425,0.000419,0.00001,-0.000307],"1m":[-0.000658,-0.000581,-0.000576,-0.000607,-0.000523,0.000501,-0.000044,-0.000371],"5m":[-0.00067,-0.000568,-0.000546,-0.00057,-0.000528,0.000508,-0.0001,-0.000391],"20m":[-0.001745,-0.001576,-0.001361,-0.001358,-0.001259,0.0013,-0.000329,-0.001012]}},{"id":3,"athletes":27,"delta":{"5s":[0.000541,0.000338,0.000334,0.000267,0.000249,-0.00082,-0.000256,0.000759],"1m":[0.001936,0.001703,0.001384,0.001285,0.001597,-0.001632,0.000438,0.001409],"5m":[0.002573,0.002315,0.001855,0.001684,0.002475,-0.002373,0.00022,0.001968],"20m":[0.006003,0.005044,0.004503,0.004152,0.006551,-0.005642,0.000827,0.00429]}}]}');
@@ -3077,7 +3185,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   DEFAULT_CHECKIN: () => (/* binding */ DEFAULT_CHECKIN),
 /* harmony export */   LEVELS: () => (/* binding */ LEVELS),
 /* harmony export */   TYPE_LABELS: () => (/* binding */ TYPE_LABELS),
-/* harmony export */   ZONE_PCT: () => (/* reexport safe */ _targets__WEBPACK_IMPORTED_MODULE_9__.ZONE_PCT),
+/* harmony export */   ZONE_PCT: () => (/* reexport safe */ _targets__WEBPACK_IMPORTED_MODULE_10__.ZONE_PCT),
 /* harmony export */   adaptStrength: () => (/* binding */ adaptStrength),
 /* harmony export */   adaptWorkout: () => (/* binding */ adaptWorkout),
 /* harmony export */   blocksFromText: () => (/* binding */ blocksFromText),
@@ -3093,7 +3201,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   fmtDur: () => (/* binding */ fmtDur),
 /* harmony export */   formStatus: () => (/* binding */ formStatus),
 /* harmony export */   groupBlocks: () => (/* binding */ groupBlocks),
-/* harmony export */   groupSets: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_10__.groupSets),
+/* harmony export */   groupSets: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_11__.groupSets),
 /* harmony export */   isAuto: () => (/* binding */ isAuto),
 /* harmony export */   isRace: () => (/* binding */ isRace),
 /* harmony export */   isRestDay: () => (/* binding */ isRestDay),
@@ -3101,18 +3209,19 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   mean: () => (/* binding */ mean),
 /* harmony export */   mergeCalendar: () => (/* binding */ mergeCalendar),
 /* harmony export */   num: () => (/* reexport safe */ _number__WEBPACK_IMPORTED_MODULE_5__.num),
-/* harmony export */   profileFromData: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_11__.profileFromData),
+/* harmony export */   profileFromData: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_12__.profileFromData),
 /* harmony export */   restoreEvents: () => (/* binding */ restoreEvents),
 /* harmony export */   seasonPlan: () => (/* binding */ seasonPlan),
 /* harmony export */   sessionMinutes: () => (/* binding */ sessionMinutes),
-/* harmony export */   sessionText: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_10__.sessionText),
+/* harmony export */   sessionText: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_11__.sessionText),
 /* harmony export */   sessionType: () => (/* binding */ sessionType),
 /* harmony export */   watchAhead: () => (/* binding */ watchAhead),
 /* harmony export */   watchWorkout: () => (/* binding */ watchWorkout),
-/* harmony export */   weekRanges: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_11__.weekRanges),
-/* harmony export */   weeklyHistory: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_11__.weeklyHistory),
+/* harmony export */   weekRanges: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_12__.weekRanges),
+/* harmony export */   weeklyHistory: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_12__.weeklyHistory),
 /* harmony export */   whyChanged: () => (/* binding */ whyChanged),
-/* harmony export */   withClaudeBlocks: () => (/* binding */ withClaudeBlocks)
+/* harmony export */   withClaudeBlocks: () => (/* binding */ withClaudeBlocks),
+/* harmony export */   withRaceChoice: () => (/* binding */ withRaceChoice)
 /* harmony export */ });
 /* harmony import */ var _workout_rules__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(1);
 /* harmony import */ var _periodization__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(2);
@@ -3123,14 +3232,16 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _autoPlan__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(8);
 /* harmony import */ var _personal__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(9);
 /* harmony import */ var _sleep__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(10);
-/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(11);
-/* harmony import */ var _workoutText__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(12);
-/* harmony import */ var _responderProfile__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(13);
+/* harmony import */ var _raceChoice__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(11);
+/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(12);
+/* harmony import */ var _workoutText__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(13);
+/* harmony import */ var _responderProfile__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(14);
 /**
  * Today's decision, end to end — pure and deterministic, no React, no storage.
  * Used by the Today view and, bundled, by the server cron that refreshes the
  * home-screen widget every morning (api/_lib/daily-plan.js, `npm run build:server`).
  */
+
 
 
 
@@ -3490,10 +3601,22 @@ function buildCalendar(plannedEvents, events, today) {
 
 const isAuto = (season) => (season?.mode || 'auto') !== 'manual';
 
+/** The calendar without the races the app advises to leave out (all of it when the athlete steers by hand). */
+function withRaceChoice({ plannedEvents = [], events = [], activities = [], wellness = [], checkin, season, today }) {
+  const races = mergeCalendar(plannedEvents, events).filter(isRace);
+  if (!isAuto(season) || !races.some(r => dayOf(r) >= today)) return { plannedEvents, events, choices: [], skipped: [] };
+  const choices = (0,_raceChoice__WEBPACK_IMPORTED_MODULE_9__.chooseRaces)({ races, activities, wellness, checkin, answers: season?.raceAnswers || {}, today });
+  const out = new Set(choices.filter(c => !c.go).map(c => `${c.date}|${c.name}`));
+  const kept = (e) => !(isRace(e) && dayOf(e) >= today && out.has(`${dayOf(e)}|${e.name || e.title || 'la course'}`));
+  return { plannedEvents: plannedEvents.filter(kept), events: events.filter(kept), choices, skipped: races.filter(r => !kept(r)) };
+}
+
 /** The season the app works out by itself (services/autoPlan), from what computeDay receives. */
-function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, today, weeks = 4 }) {
+function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, checkin, choice = null, today, weeks = 4 }) {
+  const c = choice || withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
-  return (0,_autoPlan__WEBPACK_IMPORTED_MODULE_6__.autoPlan)({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: (0,_personal__WEBPACK_IMPORTED_MODULE_7__.powerNow)(both), responder, shock: season?.shock === true, today, weeks });
+  const plan = (0,_autoPlan__WEBPACK_IMPORTED_MODULE_6__.autoPlan)({ activities, wellness, events: mergeCalendar(c.plannedEvents, c.events), skipped: c.skipped, availability, power: (0,_personal__WEBPACK_IMPORTED_MODULE_7__.powerNow)(both), responder, shock: season?.shock === true, today, weeks });
+  return { ...plan, choices: c.choices };
 }
 
 /** Strength work goes around the rides of an automatic week. */
@@ -3551,9 +3674,11 @@ function computeDay({
   // A cycle scheduled from the suggestion takes over on its start date.
   const pending = season?.pendingCycle;
   if (pending?.cycleStart && pending.cycleStart <= today) season = { ...season, ...pending, pendingCycle: null };
+  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  ({ plannedEvents, events } = choice);
   const physio = computePhysio(wellness, today);
   const cal = buildCalendar(plannedEvents, events, today);
-  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, today, weeks: 1 }) : null;
+  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, choice, today, weeks: 1 }) : null;
   const seasonState = plan ? plan.weeks[0].state : (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.getSeasonState)(season, date);
   const analysis = (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.analyzeTraining)({ shock: plan?.weeks[0].kind === 'shock', wellness, activities, athlete, powerCurve, seasonState, weekLoad: plan ? plan.weeks[0].load : null, today });
   // Manual cycle focus > limiter measured on the power curve > self-declared profile.
@@ -3593,14 +3718,14 @@ function computeDay({
   // checkin.minutes is the pre-availability way of saying "short on time today".
   const timeCap = [avail ? null : checkin.minutes, (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(avail?.minutes)].filter(Boolean);
   const ftp = (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.icu_ftp) || (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.ftp) || null;
-  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_9__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_9__.recentEftp)(activities, today), recentCurve });
+  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_10__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_10__.recentEftp)(activities, today), recentCurve });
   const adapted = cal.race || base.rest ? null : adaptWorkout(base, readiness.level, timeCap.length ? Math.min(...timeCap) : null, seasonState.phase);
   const strengthKind = week.find(d => d.date === today)?.strength || null;
   const strength = cal.race ? null : adaptStrength(strengthKind, (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.strengthLevel)(seasonState), readiness.level);
   const cycle = plan ? null : (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.suggestCycle)({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
-  const own = (w) => (w?.blocks ? { ...w, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.frTitle)(w.title), blocks: w.blocks.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] })) } : w);
+  const own = (w) => (w?.blocks ? { ...w, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.frTitle)(w.title), blocks: w.blocks.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
-    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
+    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, choices: choice.choices, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
     // Compared with the session as planned, before the time available shortened it.
     changes: diffWorkouts(base.source === 'planned' && cal.planned?.workoutBlocks?.length ? { ...base, blocks: cal.planned.workoutBlocks } : base, adapted),
     form: formStatus(physio.tsb),
@@ -3614,17 +3739,19 @@ function computeDay({
  * would get. Precedence per day: race > hand-made override > calendar session > season template.
  * No readiness adaptation here — that only exists for today.
  */
-function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = [], today = localDayKey(), weeks = 4, responder = null, availability = {}, feedback = {}, activities = [], wellness = [], athlete = null, recentCurve = null, yearCurve = null }) {
+function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = [], today = localDayKey(), weeks = 4, responder = null, availability = {}, feedback = {}, activities = [], wellness = [], athlete = null, recentCurve = null, yearCurve = null, checkin }) {
+  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  ({ plannedEvents, events } = choice);
   const shift = (0,_rideFeedbackRules__WEBPACK_IMPORTED_MODULE_3__.levelShifts)(feedback);
   const all = mergeCalendar(plannedEvents, events);
   const byDay = new Map();
   for (const e of all) byDay.set(dayOf(e), [...(byDay.get(dayOf(e)) || []), e]);
   const raceDays = new Set(all.filter(isRace).map(dayOf));
   const overrides = season?.dayOverrides || {};
-  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, today, weeks }) : null;
+  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, choice, today, weeks }) : null;
   const ftp = (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.icu_ftp) || (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.ftp) || null;
-  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_9__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_9__.recentEftp)(activities, today), recentCurve });
-  const mine = (bs) => bs.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] }));
+  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_10__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_10__.recentEftp)(activities, today), recentCurve });
+  const mine = (bs) => bs.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] }));
 
   return Array.from({ length: weeks }, (_, w) => {
     const ref = dateOf(today);
@@ -3665,7 +3792,7 @@ function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = []
       const wo = (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.pickWorkout)(d.type, d.minutes, state.phase, { ...progression, ...(d.family ? { family: d.family } : {}), ...(d.level ? { level: d.level } : {}) });
       const own = mine(wo.blocks);
       return {
-        ...d, source, blocks: own, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.frTitle)(wo.title), objective: wo.objective, tss: (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.estimateTss)(own),
+        ...d, source, blocks: own, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.frTitle)(wo.title), objective: wo.objective, tss: (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.estimateTss)(own),
         family: wo.family, familyLabel: wo.familyLabel, level: wo.level, levelCount: wo.levelCount,
       };
     });
@@ -3685,7 +3812,7 @@ function watchAhead(outlook, today, days = 6) {
   const out = {};
   outlook.flatMap(w => w.days).filter(d => d.date > today && d.date <= localDayKey(last) && !['planned', 'race'].includes(d.source)).forEach(d => {
     out[d.date] = d.type === 'rest' || !d.blocks?.length ? null : {
-      name: d.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.sessionText)(d.blocks, [d.objective, d.reason].filter(Boolean).join('\n')), type: 'Ride', category: 'WORKOUT',
+      name: d.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.sessionText)(d.blocks, [d.objective, d.reason].filter(Boolean).join('\n')), type: 'Ride', category: 'WORKOUT',
       moving_time: Math.round((0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(d.blocks) * 60), tags: [`coach:${d.type}`], trainingType: d.type,
     };
   });
@@ -3699,7 +3826,7 @@ function watchWorkout(day) {
   const why = whyChanged(day);
   const notes = [base.notes || adapted.objective, base.reason, day.sleep?.used && day.changes.length ? `${day.sleep.reason}.` : null, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
   return {
-    name: adapted.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.sessionText)(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
+    name: adapted.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.sessionText)(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
     moving_time: Math.round((0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(adapted.blocks) * 60), tags: [`coach:${adapted.trainingType}`], trainingType: adapted.trainingType,
   };
 }
@@ -3708,7 +3835,7 @@ function watchWorkout(day) {
 function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
   const { cal, base, adapted, strength, readiness, analysis, week, physio, seasonState, form, level, phaseInfo, changes, cycle } = day;
   const wattsFor = (b) => {
-    const pct = b.pct || _targets__WEBPACK_IMPORTED_MODULE_9__.ZONE_PCT[b.zone];
+    const pct = b.pct || _targets__WEBPACK_IMPORTED_MODULE_10__.ZONE_PCT[b.zone];
     if (!ftp || !pct) return '';
     if (b.zone === 'Z7') return ' à fond';
     const [lo, hi] = pct.map(p => Math.round(ftp * p / 100));
@@ -3725,7 +3852,7 @@ function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
       type: TYPE_LABELS[adapted.trainingType] || adapted.trainingType,
       minutes: adapted.minutes,
       tss: (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.estimateTss)(adapted.blocks),
-      lines: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.groupSets)(adapted.blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || '')).slice(0, 5).map(({ n, steps }) => (n > 1
+      lines: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.groupSets)(adapted.blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || '')).slice(0, 5).map(({ n, steps }) => (n > 1
         ? `${n}×${steps.filter(b => !isRest(b)).map(b => `${fmtDur(b.durationMin)}${wattsFor(b)}`).join(' + ')}${steps.some(isRest) ? ` / ${fmtDur(steps.find(isRest).durationMin)} facile` : ''}`
         : `${fmtDur(steps[0].durationMin)}${wattsFor(steps[0])} ${steps[0].label}`)),
       zones: adapted.blocks.map(b => [b.zone, Number(b.durationMin) || 0]),
