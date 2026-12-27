@@ -44,6 +44,9 @@ function band(ratio) {
   return 'orange';
 }
 
+/** A few points or minutes more on an easy ride change nothing: a ratio alone makes 34 against 16 look like a mistake. */
+const SMALL = { tss: 30, minutes: 25 };
+
 const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}` : `${Math.round(m)}′`);
 
 /**
@@ -90,7 +93,9 @@ export function reviewSession(planned, rides, { past = false } = {}) {
   const pHigh = planned.blocks.reduce((s, b) => s + (/^Z[4-7]$/.test(b.zone) ? Number(b.durationMin) || 0 : 0), 0);
 
   const ratio = tssKnown && pTss ? tss / pTss : pMin ? minutes / pMin : null;
-  let tone = band(ratio) || 'green';
+  const easy = EASY_TYPES.includes(planned.type);
+  const slight = easy && Math.abs(tss - pTss) <= SMALL.tss && Math.abs(minutes - pMin) <= SMALL.minutes;
+  let tone = slight ? 'green' : band(ratio) || 'green';
   const notes = [];
   const hard = HARD_TYPES.includes(planned.type);
 
@@ -105,24 +110,29 @@ export function reviewSession(planned, rides, { past = false } = {}) {
       notes.push(`Travail au seuil fait : ${Math.round(high)} / ${Math.round(pHigh)} min.`);
     }
   }
-  if (EASY_TYPES.includes(planned.type)) {
-    const tooHot = (IF != null && pIF != null && IF > pIF + 0.08) || (high != null && high > Math.max(10, pHigh * 1.5 + 5));
+  let calm = false;
+  if (easy) {
+    // Weighted power runs high on a stop-and-go ride, so easy has room: what counts is no real hard work.
+    const roof = planned.type === 'recovery' ? 0.72 : Math.max(0.78, (pIF || 0) + 0.12);
+    const tooHot = (IF != null && IF > roof) || (high != null && high > Math.max(12, pHigh * 1.5 + 5));
+    calm = !tooHot;
     if (tooHot) {
       notes.push(`Trop intense pour une séance ${planned.type === 'recovery' ? 'de récup' : 'facile'}${IF != null ? ` (IF ${IF.toFixed(2)} vs ~${pIF.toFixed(2)})` : ''} : la fatigue monte sans le bénéfice d’une vraie séance.`);
       tone = tone === 'green' ? 'yellow' : 'orange';
     }
   }
-  if (ratio != null && ratio > 1.2) notes.push('Plus de charge que prévu : le moteur en tient compte dès demain (charge, espacement 48 h).');
+  if (calm && slight) notes.push(planned.type === 'recovery' ? 'Vraie sortie de récup.' : 'Sortie facile, comme prévu.');
+  else if (ratio != null && ratio > 1.2) notes.push(calm ? 'Plus long que prévu, mais resté facile. Le plan des prochains jours en tient compte.' : 'Plus de charge que prévu : le plan des prochains jours en tient compte.');
   if (ratio != null && ratio < 0.8 && !notes.length) notes.push('Moins que prévu. Ponctuel = sans conséquence ; le plan continue.');
 
   const title = tone === 'green' ? 'Séance respectée' : tone === 'yellow' ? 'Séance en partie respectée' : 'Séance différente du plan';
   return {
     verdict: tone === 'green' ? 'ok' : 'off', tone, title,
-    pct: ratio != null ? Math.round(ratio * 100) : null,
+    pct: ratio != null && !slight ? Math.round(ratio * 100) : null,
     rows: [
-      { label: 'Durée', planned: fmtMin(pMin), done: fmtMin(minutes), ok: band(minutes / pMin) === 'green' },
-      tssKnown && { label: 'TSS', planned: pTss, done: tss, ok: band(tss / pTss) === 'green' },
-      IF != null && pIF != null && { label: 'IF', planned: pIF.toFixed(2), done: IF.toFixed(2), ok: Math.abs(IF - pIF) <= 0.08 },
+      { label: 'Durée', planned: fmtMin(pMin), done: fmtMin(minutes), ok: slight || band(minutes / pMin) === 'green' },
+      tssKnown && { label: 'TSS', planned: pTss, done: tss, ok: slight || band(tss / pTss) === 'green' },
+      IF != null && pIF != null && { label: 'IF', planned: pIF.toFixed(2), done: IF.toFixed(2), ok: calm || Math.abs(IF - pIF) <= 0.08 },
       high != null && pHigh > 0 && { label: '≥ Z4', planned: `${Math.round(pHigh)}′`, done: `${Math.round(high)}′`, ok: high >= 0.7 * pHigh },
     ].filter(Boolean),
     notes,

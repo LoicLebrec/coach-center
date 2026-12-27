@@ -771,7 +771,7 @@ export default function Today({
     const timer = setTimeout(() => {
       setWatch({ status: 'sending' });
       const horizon = localDayKey(new Date(Date.now() + 21 * 86400000));
-      pushWidgetSnapshot(buildSnapshot(day, { ftp, source: 'app' }), {
+      pushWidgetSnapshot(buildSnapshot(day, { ftp, source: 'app', outlook, activities }), {
         season,
         profileWeaknesses: profile.weaknesses || [],
         responder,

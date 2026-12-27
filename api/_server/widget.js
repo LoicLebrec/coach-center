@@ -3,7 +3,7 @@ const { randomBytes } = require('crypto');
 const { authMiddleware } = require('./auth');
 const { get, run } = require('./db');
 const { encrypt } = require('./crypto');
-const { refreshUser, refreshAllUsers, readForApp, responseFor } = require('./widget-refresh');
+const { refreshUser, refreshIfOld, refreshAllUsers, readForApp, responseFor } = require('./widget-refresh');
 const { coachEvents } = require('./watch');
 
 const router = express.Router();
@@ -165,8 +165,10 @@ router.get('/feed/:token', async (req, res) => {
   try {
     const token = String(req.params.token || '');
     if (token.length < 20) return res.status(404).json({ error: 'Not found' });
-    const row = await get('SELECT data, updated_at FROM widget_snapshots WHERE token = ?', [token]);
+    const read = () => get('SELECT user_id, data, updated_at FROM widget_snapshots WHERE token = ?', [token]);
+    let row = await read();
     if (!row) return res.status(404).json({ error: 'Not found' });
+    try { if (await refreshIfOld(row.user_id)) row = await read() || row; } catch { /* the last known day is still good */ }
     res.set('Cache-Control', 'no-store');
     res.json({ updatedAt: row.updated_at, snapshot: row.data ? JSON.parse(row.data) : null });
   } catch (err) {
