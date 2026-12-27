@@ -16,6 +16,7 @@ const { get, run } = require('./db');
 const { decrypt } = require('./crypto');
 const { refreshUser, dayInZone, icuCall } = require('./widget-refresh');
 const { coachEvents, remember, forget } = require('./watch');
+const { profileFromData, weekRanges, weeklyHistory } = require('../_lib/daily-plan');
 const { TYPES, toEvent } = require('../_lib/claude-session');
 
 const router = express.Router();
@@ -70,6 +71,12 @@ const TOOLS = [
     description: 'Fitness, fatigue, form, resting HR, HRV, sleep, rides, best powers and the session Coach Center chose today. Read this before giving training advice. Rides marked hidden came through Strava, which does not allow their details to be shared.',
     inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'Days back, 7 to 180. Default 42' } } },
     annotations: { title: 'Lire l’entraînement', readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'get_history',
+    description: 'Up to two years, one row per week: hours, load, rides, days off, minutes per power zone, best 5 s, 1, 5 and 20 min power, resting HR, plus the measured response to training. For long-term questions. hidden counts Strava rides whose details cannot be shared.',
+    inputSchema: { type: 'object', properties: { months: { type: 'number', description: 'Months back, 3 to 24. Default 24' } } },
+    annotations: { title: 'Lire l’historique', readOnlyHint: true, openWorldHint: false },
   },
   {
     name: 'get_plan',
@@ -175,6 +182,22 @@ const HANDLERS = {
         period: c.id,
         watts: Object.fromEntries([5, 15, 30, 60, 300, 600, 1200, 3600].map(t => [`${t}s`, (c.values || c.watts || [])[(c.secs || []).indexOf(t)]]).filter(p => p[1] != null)),
       })),
+    };
+  },
+
+  async get_history(userId, a) {
+    const months = Math.min(24, Math.max(3, Math.round(Number(a.months) || 24)));
+    const s = await session(userId);
+    const range = { oldest: shift(s.today, -Math.round(months * 30.4)), newest: s.today };
+    const [acts, curves, well] = await Promise.all([
+      s.call('get', '/activities', range),
+      s.call('get', '/power-curves', { type: 'Ride', curves: weekRanges(range.oldest, range.newest).join(',') }),
+      s.call('get', '/wellness', range).catch(() => []),
+    ]);
+    const p = profileFromData(acts || [], curves);
+    return {
+      today: s.today, weeks: weeklyHistory(acts || [], curves, well || [], range),
+      response: { ready: p.ready, blocksUsed: p.blocks, blocksNeeded: p.minBlocks, traits: p.traits, scores: p.scores },
     };
   },
 

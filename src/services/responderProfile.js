@@ -55,16 +55,40 @@ export function weeklyBests(curves) {
   const out = {};
   for (const c of list) {
     const start = String(c.start_date_local || c.id?.slice(2, 12) || '').slice(0, 10);
-    if (!start || !Array.isArray(c.secs) || !Array.isArray(c.watts)) continue;
+    const watts = c.watts || c.values; // Intervals.icu has used both names
+    if (!start || !Array.isArray(c.secs) || !Array.isArray(watts)) continue;
     const row = {};
     for (const [k, s] of Object.entries(DURATIONS)) {
       const i = c.secs.indexOf(s);
-      const w = i >= 0 ? Number(c.watts[i]) : NaN;
+      const w = i >= 0 ? Number(watts[i]) : NaN;
       if (w > 0) row[k] = w;
     }
     out[mondayKey(start)] = row;
   }
   return out;
+}
+
+/** One compact row per week, empty weeks included: a gap in the record is information too. */
+export function weeklyHistory(activities = [], curves = [], wellness = [], { oldest, newest }) {
+  const bests = weeklyBests(curves);
+  return weekRanges(oldest, newest).map(r => {
+    const start = r.slice(2, 12); const end = addDays(start, 6);
+    const inWeek = (d) => d >= start && d <= end;
+    const all = activities.filter(a => inWeek(String(a.start_date_local || '').slice(0, 10)));
+    const rides = all.filter(a => BIKE.has(a.type) || /Ride$/.test(a.type || ''));
+    const zones = {};
+    rides.forEach(a => (a.icu_zone_times || []).forEach(z => { if (/^Z\d$/.test(z.id)) zones[z.id] = (zones[z.id] || 0) + (Number(z.secs) || 0) / 60; }));
+    const rhr = wellness.filter(w => inWeek(w.id) && w.restingHR).map(w => w.restingHR);
+    const last = wellness.filter(w => inWeek(w.id) && (w.ctl ?? w.icu_ctl) != null).pop();
+    return {
+      week: start, hours: Math.round(rides.reduce((t, a) => t + (Number(a.moving_time) || 0), 0) / 360) / 10,
+      load: Math.round(rides.reduce((t, a) => t + (Number(a.icu_training_load) || 0), 0)), rides: rides.length,
+      withPower: rides.filter(a => a.icu_weighted_avg_watts).length, daysOff: 7 - new Set(rides.map(a => a.start_date_local.slice(0, 10))).size,
+      hidden: all.filter(a => a.source === 'STRAVA' && a.moving_time == null).length,
+      zones: Object.fromEntries(Object.entries(zones).map(([k, v]) => [k, Math.round(v)])), best: bests[start] || {},
+      restingHr: rhr.length ? Math.round((rhr.reduce((x, y) => x + y, 0) / rhr.length) * 10) / 10 : null, fitness: last ? Math.round(last.ctl ?? last.icu_ctl) : null,
+    };
+  });
 }
 
 /* ───────────── daily series ───────────── */
