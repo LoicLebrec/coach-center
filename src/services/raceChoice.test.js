@@ -1,4 +1,4 @@
-import { chooseRaces, tiredness } from './raceChoice';
+import { chooseRaces, tiredness, weekendAdvice } from './raceChoice';
 import { computeDay, buildOutlook, watchAhead, seasonPlan } from './dailyPlan';
 const add = (k, n) => { const d = new Date(`${k}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const T = '2027-01-04'; // Monday
@@ -39,4 +39,26 @@ test('a race left out becomes a training week, on every screen, and the season k
   const day = { ...o, today: '2027-01-31', activities: [...hist, ...['2027-01-10', '2027-01-17', '2027-01-24'].map(d => ({ start_date_local: `${d}T14:00:00`, type: 'Ride', moving_time: 3000, icu_training_load: 60, icu_intensity: 90 }))] };
   expect(computeDay(day).cal.race).toBeNull(); expect(computeDay({ ...day, season: { raceAnswers: { '2027-01-31': 'run' } } }).cal.race).toBeTruthy(); expect(computeDay({ ...day, season: { mode: 'manual' } }).cal.race).toBeTruthy();
   expect(watchAhead(out, T, 6)['2027-01-10']).toBeUndefined();
+});
+
+const W = (kinds, label = 'Cyclo-cross') => kinds.split('').map((k, i) => ({ start: add(T, 7 * i), kind: k === 'l' ? 'light' : 'load', label }));
+test('every weekend gets a verdict with no race in the calendar', () => {
+  const a = weekendAdvice({ weeks: W('xxlx'), today: T }); expect(a.map(x => (x.best ? '*' : x.go ? '+' : '-')).join('')).toBe('+*-+'); expect(a[0].date).toBe('2027-01-09'); expect(a[2].reason).toMatch(/légère/);
+  expect(go(weekendAdvice({ weeks: W('xxxxx'), today: T }))).toBe('+++-+'); expect(go(weekendAdvice({ weeks: W('xx', 'Construction'), today: T }))).toBe('--'); expect(go(weekendAdvice({ weeks: W('x', 'Coupure'), today: T }))).toBe('-');
+  expect(weekendAdvice({ weeks: W('x'), availability: { '2027-01-09': { off: true }, '2027-01-10': { off: true } }, today: T })[0].go).toBe(false);
+});
+test('goals and tiredness change the weekends around them', () => {
+  const goal = { date: '2027-01-24', name: 'But', priority: 'A', go: true, reason: 'C’est ton objectif.' }; const a = weekendAdvice({ weeks: W('xxxx'), choices: [goal], today: T });
+  expect(go(a)).toBe('+-+-'); expect(a[2].race).toBe('But');
+  const sat = '2027-01-08'; const tired = Array.from({ length: 40 }, (_, i) => ({ id: add(sat, -i), ctl: 60, atl: i < 2 ? 85 : 58, restingHR: i < 2 ? 66 : 58, sleepSecs: 27000 }));
+  expect(weekendAdvice({ weeks: W('xx'), wellness: tired, today: sat }).map(x => x.go)).toEqual([false, true]);
+});
+test('a race added on a rest weekend gets the same answer as the weekend had', () => {
+  const o = { activities: hist, wellness: well(), today: T, season: {}, events: [R('2026-12-13'), R('2026-12-20')] }; const w = seasonPlan({ ...o, plannedEvents: [], weeks: 6 }).weekends; expect(w.length).toBeGreaterThanOrEqual(10);
+  w.filter(x => x.date < '2027-01-31').forEach(x => { const p = seasonPlan({ ...o, plannedEvents: [R(add(x.date, 1))], weeks: 6 }); expect([x.date, p.choices[0].go]).toEqual([x.date, x.go]); });
+});
+test('one small race added does not end the season, a goal does', () => {
+  const o = { activities: hist, wellness: well(), today: T, season: {}, events: [R('2026-12-20')], weeks: 6 };
+  const at = (plannedEvents) => seasonPlan({ ...o, plannedEvents }).weeks.find(w => w.start === '2027-01-25').label;
+  expect(at([R('2027-01-24')])).toBe('Cyclo-cross'); expect(at([R('2027-01-24', 'A')])).toBe('Coupure'); expect(seasonPlan({ ...o, plannedEvents: [R('2027-02-14')] }).weeks.find(w => w.start === '2027-02-08').label).toBe('Cyclo-cross');
 });

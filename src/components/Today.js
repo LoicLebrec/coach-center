@@ -822,6 +822,8 @@ export default function Today({
     setAvailability(today, v).then(setAvail);
   };
   const noSession = cal.race || base.rest;
+  // The coming weekend, not the one already under way.
+  const weekend = (day.weekends || []).find(w => w.date >= today);
 
   // Feedback: today's ride once done, yesterday's if it was never rated.
   const todayPlanForFeedback = adapted && todayReview?.verdict !== 'extra' ? {
@@ -892,6 +894,10 @@ export default function Today({
         {(day.choices || []).filter(c => c.soon && c.by === 'app' && (!c.go || /mais/.test(c.reason))).map(c => (
           <p key={c.date} className="today-verdict-short"><b>{c.go ? `${c.name} : tu peux y aller.` : `${c.name} : n’y va pas.`}</b> {c.reason} Tu peux changer d’avis dans Analyse.</p>
         ))}
+
+        {weekend && !(day.choices || []).some(c => c.soon) && (
+          <p className="today-verdict-short"><b>{weekend.race ? `${weekend.race} : ${weekend.go ? 'cours-la.' : 'n’y va pas.'}` : weekend.go ? 'Week-end qui vient : bon pour une course.' : 'Week-end qui vient : pas de course.'}</b> {weekend.reason}</p>
+        )}
 
         {todayReview && (
           <div className="today-done">

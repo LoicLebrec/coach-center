@@ -13,10 +13,10 @@ import { strengthSession } from '../data/strengthLibrary';
 import { levelShifts, feedbackReadiness } from './rideFeedbackRules';
 import { analyzeTraining, decideSession, dataWeaknesses, estimateTss, suggestCycle } from './coachEngine';
 import { num } from './number';
-import { autoPlan } from './autoPlan';
+import { autoPlan, priorityOf } from './autoPlan';
 import { powerNow } from './personal';
 import { readSleep } from './sleep';
-import { chooseRaces } from './raceChoice';
+import { chooseRaces, restWeeks, weekendAdvice } from './raceChoice';
 import { ZONE_PCT, personalTargets, recentEftp } from './targets';
 import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
 
@@ -367,21 +367,25 @@ export function buildCalendar(plannedEvents, events, today) {
 export const isAuto = (season) => (season?.mode || 'auto') !== 'manual';
 
 /** The calendar without the races the app advises to leave out (all of it when the athlete steers by hand). */
-export function withRaceChoice({ plannedEvents = [], events = [], activities = [], wellness = [], checkin, season, today }) {
+export function withRaceChoice({ plannedEvents = [], events = [], activities = [], wellness = [], checkin, season, responder = null, availability = {}, today }) {
+  if (!isAuto(season)) return { plannedEvents, events, choices: [], skipped: [], weekends: [] };
   const races = mergeCalendar(plannedEvents, events).filter(isRace);
-  if (!isAuto(season) || !races.some(r => dayOf(r) >= today)) return { plannedEvents, events, choices: [], skipped: [] };
-  const choices = chooseRaces({ races, activities, wellness, checkin, answers: season?.raceAnswers || {}, today });
+  // The rhythm of the season comes from the training and the goals; the other races fit into it.
+  const isGoal = (r) => dayOf(r) < today || priorityOf(r) === 'A';
+  const { weeks } = autoPlan({ activities, wellness, events: races.filter(isGoal), skipped: races.filter(r => !isGoal(r)), responder, shock: season?.shock === true, today, weeks: 12 });
+  const choices = chooseRaces({ races, activities, wellness, checkin, answers: season?.raceAnswers || {}, rest: restWeeks(weeks), today });
+  const weekends = weekendAdvice({ weeks, choices, races, activities, wellness, checkin, availability, today });
   const out = new Set(choices.filter(c => !c.go).map(c => `${c.date}|${c.name}`));
   const kept = (e) => !(isRace(e) && dayOf(e) >= today && out.has(`${dayOf(e)}|${e.name || e.title || 'la course'}`));
-  return { plannedEvents: plannedEvents.filter(kept), events: events.filter(kept), choices, skipped: races.filter(r => !kept(r)) };
+  return { plannedEvents: plannedEvents.filter(kept), events: events.filter(kept), choices, weekends, skipped: races.filter(r => !kept(r)) };
 }
 
 /** The season the app works out by itself (services/autoPlan), from what computeDay receives. */
 export function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, checkin, choice = null, today, weeks = 4 }) {
-  const c = choice || withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  const c = choice || withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
   const plan = autoPlan({ activities, wellness, events: mergeCalendar(c.plannedEvents, c.events), skipped: c.skipped, availability, power: powerNow(both), responder, shock: season?.shock === true, today, weeks });
-  return { ...plan, choices: c.choices };
+  return { ...plan, choices: c.choices, weekends: c.weekends };
 }
 
 /** Strength work goes around the rides of an automatic week. */
@@ -439,7 +443,7 @@ export function computeDay({
   // A cycle scheduled from the suggestion takes over on its start date.
   const pending = season?.pendingCycle;
   if (pending?.cycleStart && pending.cycleStart <= today) season = { ...season, ...pending, pendingCycle: null };
-  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   ({ plannedEvents, events } = choice);
   const physio = computePhysio(wellness, today);
   const cal = buildCalendar(plannedEvents, events, today);
@@ -490,7 +494,7 @@ export function computeDay({
   const cycle = plan ? null : suggestCycle({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
   const own = (w) => (w?.blocks ? { ...w, title: frTitle(w.title), blocks: w.blocks.map(b => ({ ...b, label: blockLabel(b), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
-    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, choices: choice.choices, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
+    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, choices: choice.choices, weekends: choice.weekends, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
     // Compared with the session as planned, before the time available shortened it.
     changes: diffWorkouts(base.source === 'planned' && cal.planned?.workoutBlocks?.length ? { ...base, blocks: cal.planned.workoutBlocks } : base, adapted),
     form: formStatus(physio.tsb),
@@ -505,7 +509,7 @@ export function computeDay({
  * No readiness adaptation here — that only exists for today.
  */
 export function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = [], today = localDayKey(), weeks = 4, responder = null, availability = {}, feedback = {}, activities = [], wellness = [], athlete = null, recentCurve = null, yearCurve = null, checkin }) {
-  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   ({ plannedEvents, events } = choice);
   const shift = levelShifts(feedback);
   const all = mergeCalendar(plannedEvents, events);

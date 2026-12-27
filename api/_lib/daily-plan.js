@@ -2044,11 +2044,15 @@ function readSeason({ races, past, activities, today }) {
   let cxEnd = null;
   if (cxNow) {
     const cx = races.filter(r => disciplineOf(r) === 'cx');
-    if (cx.length) cxEnd = dayOf(cx[cx.length - 1]);
+    const goalLast = cx.length && priorityOf(cx[cx.length - 1]) === 'A';
+    if (goalLast) cxEnd = dayOf(cx[cx.length - 1]);
     else {
+      // One small race in the calendar does not say the season stops there.
+      const known = cx.length ? dayOf(cx[cx.length - 1]) : null;
       const y = month >= 9 ? at(today).getFullYear() + 1 : at(today).getFullYear();
       let end = `${y}-01-31`; end = add(end, -((dow(end) + 1) % 7));
-      if (end >= today) { cxEnd = end; assumptions.push(`Aucune course de cyclo-cross à venir : je compte sur une fin de saison le ${dateFr(end)}.`); }
+      if (known && known >= end) cxEnd = known;
+      else if (end >= today) { cxEnd = end; assumptions.push(known ? `Je compte sur une fin de saison de cyclo-cross le ${dateFr(end)}. Si ta dernière course est avant, note-la comme objectif.` : `Aucune course de cyclo-cross à venir : je compte sur une fin de saison le ${dateFr(end)}.`); }
     }
   }
   // The season just ended: without this the break and the weeks after it would vanish the next day.
@@ -2552,7 +2556,9 @@ function readSleep(wellness = [], today) {
 __webpack_require__.r(__webpack_exports__);
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   chooseRaces: () => (/* binding */ chooseRaces),
-/* harmony export */   tiredness: () => (/* binding */ tiredness)
+/* harmony export */   restWeeks: () => (/* binding */ restWeeks),
+/* harmony export */   tiredness: () => (/* binding */ tiredness),
+/* harmony export */   weekendAdvice: () => (/* binding */ weekendAdvice)
 /* harmony export */ });
 /* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(7);
 /* harmony import */ var _sleep__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(10);
@@ -2595,7 +2601,7 @@ function tiredness({ wellness = [], checkin = {}, today }) {
  * races: every race event, past and coming. answers: { day: 'run' | 'skip' } given by the athlete.
  * Returns one row per coming race: { date, name, priority, go, reason, by: 'app' | 'you', soon }.
  */
-function chooseRaces({ races = [], activities = [], wellness = [], checkin = {}, answers = {}, today }) {
+function chooseRaces({ races = [], activities = [], wellness = [], checkin = {}, answers = {}, rest = new Set(), today }) {
   const sorted = [...races].sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || RANK[prio(b)] - RANK[prio(a)]);
   const rode = new Set(activities.filter(a => ((0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.moving_time) || 0) >= 900).map(dayOf));
   const past = sorted.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -35) && rode.has(dayOf(r)));
@@ -2614,6 +2620,8 @@ function chooseRaces({ races = [], activities = [], wellness = [], checkin = {},
     const p = [...past.filter(x => prio(x) === 'A').map(x => ({ date: dayOf(x), name: nameOf(x) })), ...goals].find(x => diff(x.date, r.date) >= 1 && diff(x.date, r.date) <= 4);
     if (p) no(r, `Juste après ${p.name} : récupère d’abord.`);
   }
+  // The easy weeks of the plan stay easy.
+  rows.filter(free).filter(r => rest.has(monday(r.date))).forEach(r => no(r, 'C’est ta semaine légère : repose-toi, elle prépare les suivantes.'));
   // 2. Three days at least between two races: the more important one stays.
   for (let i = 0; i < rows.length; i++) {
     const b = rows[i]; if (!b.go) continue;
@@ -2647,6 +2655,45 @@ function chooseRaces({ races = [], activities = [], wellness = [], checkin = {},
   }
   rows.filter(r => r.go && !r.reason).forEach(r => { r.reason = r.priority === 'A' ? 'C’est ton objectif.' : r.priority === 'C' ? 'Cours-la pour t’entraîner, sans regarder le résultat.' : 'Bien placée dans ton plan.'; });
   return rows;
+}
+
+const SEASONS = ['Cyclo-cross', 'Courses sur route', 'Route'];
+
+/** Weeks of the plan kept for rest in the racing season: a race there gives way, unless it is a goal. */
+const restWeeks = (weeks = []) => new Set(weeks.filter(w => w.kind === 'light' || w.kind === 'break').map(w => w.start));
+
+/**
+ * For each weekend ahead, race or not, even with no race in the calendar.
+ * weeks: the plan built around the goals only. choices: rows of chooseRaces.
+ * Returns [{ date (Saturday), go, best, reason, race }].
+ */
+function weekendAdvice({ weeks = [], choices = [], races = [], activities = [], wellness = [], checkin = {}, availability = {}, today }) {
+  const rode = new Set(activities.filter(a => ((0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.moving_time) || 0) >= 900).map(dayOf));
+  const raced = new Set(races.filter(r => dayOf(r) < today && rode.has(dayOf(r))).map(r => monday(dayOf(r))));
+  const goals = choices.filter(c => c.priority === 'A' && c.go);
+  const { signs, sick } = tiredness({ wellness, checkin, today });
+  const out = [];
+  weeks.forEach((w, i) => {
+    const sat = add(w.start, 5); const sun = add(w.start, 6); if (sun < today) return;
+    // A weekend already under way with no race in it is not advice any more.
+    if (sat < today && !choices.some(c => c.date >= sat && c.date <= sun)) return;
+    const put = (go, reason, o = {}) => { if (go) raced.add(w.start); out.push({ date: sat, go, reason, best: false, race: null, ...o }); };
+    const mine = choices.filter(c => c.date >= sat && c.date <= sun);
+    if (mine.length) { const c = mine.find(x => x.go) || mine[0]; put(c.go, c.reason, { race: c.name }); return; }
+    const goal = goals.find(g => diff(sun, g.date) > 0 && diff(sun, g.date) <= 7); const before = goals.find(g => diff(g.date, sat) > 0 && diff(g.date, sat) <= 6);
+    const soon = diff(today, sat) <= 2; const next = weeks[i + 1];
+    if (availability[sat]?.off && availability[sun]?.off) put(false, 'Tu n’es pas disponible.');
+    else if (w.label === 'Coupure') put(false, 'Relâche après le cyclo-cross : roule sans objectif.');
+    else if (!SEASONS.includes(w.label)) put(false, 'Trop tôt pour la route : fais plutôt ta sortie longue.');
+    else if (w.kind === 'light') put(false, 'Semaine légère : repose-toi, tu en as besoin après plusieurs semaines chargées.');
+    else if (goal) put(false, `Juste avant ${goal.name}, ton objectif : garde ta fraîcheur.`);
+    else if (before) put(false, `Juste après ${before.name} : récupère d’abord.`);
+    else if ([1, 2, 3].every(k => raced.has(add(w.start, -7 * k)))) put(false, 'Trois week-ends de course de suite : celui-ci est pour le repos.');
+    else if (soon && (sick || signs.length >= 2)) put(false, sick ? 'Tu es malade ou tu as mal : ne cours pas.' : `Repose-toi : ${signs.join(', et ')}.`);
+    else if (next && next.kind === 'light') put(true, 'Le meilleur moment : une semaine légère suit, tu pourras récupérer.', { best: true });
+    else put(true, soon && signs.length ? `Tu peux courir, mais ${signs.join(', et ')} : pars prudemment.` : 'Une course y remplace une séance dure.');
+  });
+  return out;
 }
 
 
@@ -3602,21 +3649,25 @@ function buildCalendar(plannedEvents, events, today) {
 const isAuto = (season) => (season?.mode || 'auto') !== 'manual';
 
 /** The calendar without the races the app advises to leave out (all of it when the athlete steers by hand). */
-function withRaceChoice({ plannedEvents = [], events = [], activities = [], wellness = [], checkin, season, today }) {
+function withRaceChoice({ plannedEvents = [], events = [], activities = [], wellness = [], checkin, season, responder = null, availability = {}, today }) {
+  if (!isAuto(season)) return { plannedEvents, events, choices: [], skipped: [], weekends: [] };
   const races = mergeCalendar(plannedEvents, events).filter(isRace);
-  if (!isAuto(season) || !races.some(r => dayOf(r) >= today)) return { plannedEvents, events, choices: [], skipped: [] };
-  const choices = (0,_raceChoice__WEBPACK_IMPORTED_MODULE_9__.chooseRaces)({ races, activities, wellness, checkin, answers: season?.raceAnswers || {}, today });
+  // The rhythm of the season comes from the training and the goals; the other races fit into it.
+  const isGoal = (r) => dayOf(r) < today || (0,_autoPlan__WEBPACK_IMPORTED_MODULE_6__.priorityOf)(r) === 'A';
+  const { weeks } = (0,_autoPlan__WEBPACK_IMPORTED_MODULE_6__.autoPlan)({ activities, wellness, events: races.filter(isGoal), skipped: races.filter(r => !isGoal(r)), responder, shock: season?.shock === true, today, weeks: 12 });
+  const choices = (0,_raceChoice__WEBPACK_IMPORTED_MODULE_9__.chooseRaces)({ races, activities, wellness, checkin, answers: season?.raceAnswers || {}, rest: (0,_raceChoice__WEBPACK_IMPORTED_MODULE_9__.restWeeks)(weeks), today });
+  const weekends = (0,_raceChoice__WEBPACK_IMPORTED_MODULE_9__.weekendAdvice)({ weeks, choices, races, activities, wellness, checkin, availability, today });
   const out = new Set(choices.filter(c => !c.go).map(c => `${c.date}|${c.name}`));
   const kept = (e) => !(isRace(e) && dayOf(e) >= today && out.has(`${dayOf(e)}|${e.name || e.title || 'la course'}`));
-  return { plannedEvents: plannedEvents.filter(kept), events: events.filter(kept), choices, skipped: races.filter(r => !kept(r)) };
+  return { plannedEvents: plannedEvents.filter(kept), events: events.filter(kept), choices, weekends, skipped: races.filter(r => !kept(r)) };
 }
 
 /** The season the app works out by itself (services/autoPlan), from what computeDay receives. */
 function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, checkin, choice = null, today, weeks = 4 }) {
-  const c = choice || withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  const c = choice || withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
   const plan = (0,_autoPlan__WEBPACK_IMPORTED_MODULE_6__.autoPlan)({ activities, wellness, events: mergeCalendar(c.plannedEvents, c.events), skipped: c.skipped, availability, power: (0,_personal__WEBPACK_IMPORTED_MODULE_7__.powerNow)(both), responder, shock: season?.shock === true, today, weeks });
-  return { ...plan, choices: c.choices };
+  return { ...plan, choices: c.choices, weekends: c.weekends };
 }
 
 /** Strength work goes around the rides of an automatic week. */
@@ -3674,7 +3725,7 @@ function computeDay({
   // A cycle scheduled from the suggestion takes over on its start date.
   const pending = season?.pendingCycle;
   if (pending?.cycleStart && pending.cycleStart <= today) season = { ...season, ...pending, pendingCycle: null };
-  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   ({ plannedEvents, events } = choice);
   const physio = computePhysio(wellness, today);
   const cal = buildCalendar(plannedEvents, events, today);
@@ -3725,7 +3776,7 @@ function computeDay({
   const cycle = plan ? null : (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.suggestCycle)({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
   const own = (w) => (w?.blocks ? { ...w, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.frTitle)(w.title), blocks: w.blocks.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
-    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, choices: choice.choices, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
+    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, choices: choice.choices, weekends: choice.weekends, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
     // Compared with the session as planned, before the time available shortened it.
     changes: diffWorkouts(base.source === 'planned' && cal.planned?.workoutBlocks?.length ? { ...base, blocks: cal.planned.workoutBlocks } : base, adapted),
     form: formStatus(physio.tsb),
@@ -3740,7 +3791,7 @@ function computeDay({
  * No readiness adaptation here — that only exists for today.
  */
 function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = [], today = localDayKey(), weeks = 4, responder = null, availability = {}, feedback = {}, activities = [], wellness = [], athlete = null, recentCurve = null, yearCurve = null, checkin }) {
-  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, today });
+  const choice = withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   ({ plannedEvents, events } = choice);
   const shift = (0,_rideFeedbackRules__WEBPACK_IMPORTED_MODULE_3__.levelShifts)(feedback);
   const all = mergeCalendar(plannedEvents, events);
