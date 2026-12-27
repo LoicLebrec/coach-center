@@ -81,11 +81,15 @@ function readSeason({ races, past, activities, today }) {
   let cxEnd = null;
   if (cxNow) {
     const cx = races.filter(r => disciplineOf(r) === 'cx');
-    if (cx.length) cxEnd = dayOf(cx[cx.length - 1]);
+    const goalLast = cx.length && priorityOf(cx[cx.length - 1]) === 'A';
+    if (goalLast) cxEnd = dayOf(cx[cx.length - 1]);
     else {
+      // One small race in the calendar does not say the season stops there.
+      const known = cx.length ? dayOf(cx[cx.length - 1]) : null;
       const y = month >= 9 ? at(today).getFullYear() + 1 : at(today).getFullYear();
       let end = `${y}-01-31`; end = add(end, -((dow(end) + 1) % 7));
-      if (end >= today) { cxEnd = end; assumptions.push(`Aucune course de cyclo-cross à venir : je compte sur une fin de saison le ${dateFr(end)}.`); }
+      if (known && known >= end) cxEnd = known;
+      else if (end >= today) { cxEnd = end; assumptions.push(known ? `Je compte sur une fin de saison de cyclo-cross le ${dateFr(end)}. Si ta dernière course est avant, note-la comme objectif.` : `Aucune course de cyclo-cross à venir : je compte sur une fin de saison le ${dateFr(end)}.`); }
     }
   }
   // The season just ended: without this the break and the weeks after it would vanish the next day.

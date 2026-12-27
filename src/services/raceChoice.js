@@ -37,7 +37,7 @@ export function tiredness({ wellness = [], checkin = {}, today }) {
  * races: every race event, past and coming. answers: { day: 'run' | 'skip' } given by the athlete.
  * Returns one row per coming race: { date, name, priority, go, reason, by: 'app' | 'you', soon }.
  */
-export function chooseRaces({ races = [], activities = [], wellness = [], checkin = {}, answers = {}, today }) {
+export function chooseRaces({ races = [], activities = [], wellness = [], checkin = {}, answers = {}, rest = new Set(), today }) {
   const sorted = [...races].sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || RANK[prio(b)] - RANK[prio(a)]);
   const rode = new Set(activities.filter(a => (num(a.moving_time) || 0) >= 900).map(dayOf));
   const past = sorted.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -35) && rode.has(dayOf(r)));
@@ -56,6 +56,8 @@ export function chooseRaces({ races = [], activities = [], wellness = [], checki
     const p = [...past.filter(x => prio(x) === 'A').map(x => ({ date: dayOf(x), name: nameOf(x) })), ...goals].find(x => diff(x.date, r.date) >= 1 && diff(x.date, r.date) <= 4);
     if (p) no(r, `Juste après ${p.name} : récupère d’abord.`);
   }
+  // The easy weeks of the plan stay easy.
+  rows.filter(free).filter(r => rest.has(monday(r.date))).forEach(r => no(r, 'C’est ta semaine légère : repose-toi, elle prépare les suivantes.'));
   // 2. Three days at least between two races: the more important one stays.
   for (let i = 0; i < rows.length; i++) {
     const b = rows[i]; if (!b.go) continue;
@@ -89,4 +91,43 @@ export function chooseRaces({ races = [], activities = [], wellness = [], checki
   }
   rows.filter(r => r.go && !r.reason).forEach(r => { r.reason = r.priority === 'A' ? 'C’est ton objectif.' : r.priority === 'C' ? 'Cours-la pour t’entraîner, sans regarder le résultat.' : 'Bien placée dans ton plan.'; });
   return rows;
+}
+
+const SEASONS = ['Cyclo-cross', 'Courses sur route', 'Route'];
+
+/** Weeks of the plan kept for rest in the racing season: a race there gives way, unless it is a goal. */
+export const restWeeks = (weeks = []) => new Set(weeks.filter(w => w.kind === 'light' || w.kind === 'break').map(w => w.start));
+
+/**
+ * For each weekend ahead, race or not, even with no race in the calendar.
+ * weeks: the plan built around the goals only. choices: rows of chooseRaces.
+ * Returns [{ date (Saturday), go, best, reason, race }].
+ */
+export function weekendAdvice({ weeks = [], choices = [], races = [], activities = [], wellness = [], checkin = {}, availability = {}, today }) {
+  const rode = new Set(activities.filter(a => (num(a.moving_time) || 0) >= 900).map(dayOf));
+  const raced = new Set(races.filter(r => dayOf(r) < today && rode.has(dayOf(r))).map(r => monday(dayOf(r))));
+  const goals = choices.filter(c => c.priority === 'A' && c.go);
+  const { signs, sick } = tiredness({ wellness, checkin, today });
+  const out = [];
+  weeks.forEach((w, i) => {
+    const sat = add(w.start, 5); const sun = add(w.start, 6); if (sun < today) return;
+    // A weekend already under way with no race in it is not advice any more.
+    if (sat < today && !choices.some(c => c.date >= sat && c.date <= sun)) return;
+    const put = (go, reason, o = {}) => { if (go) raced.add(w.start); out.push({ date: sat, go, reason, best: false, race: null, ...o }); };
+    const mine = choices.filter(c => c.date >= sat && c.date <= sun);
+    if (mine.length) { const c = mine.find(x => x.go) || mine[0]; put(c.go, c.reason, { race: c.name }); return; }
+    const goal = goals.find(g => diff(sun, g.date) > 0 && diff(sun, g.date) <= 7); const before = goals.find(g => diff(g.date, sat) > 0 && diff(g.date, sat) <= 6);
+    const soon = diff(today, sat) <= 2; const next = weeks[i + 1];
+    if (availability[sat]?.off && availability[sun]?.off) put(false, 'Tu n’es pas disponible.');
+    else if (w.label === 'Coupure') put(false, 'Relâche après le cyclo-cross : roule sans objectif.');
+    else if (!SEASONS.includes(w.label)) put(false, 'Trop tôt pour la route : fais plutôt ta sortie longue.');
+    else if (w.kind === 'light') put(false, 'Semaine légère : repose-toi, tu en as besoin après plusieurs semaines chargées.');
+    else if (goal) put(false, `Juste avant ${goal.name}, ton objectif : garde ta fraîcheur.`);
+    else if (before) put(false, `Juste après ${before.name} : récupère d’abord.`);
+    else if ([1, 2, 3].every(k => raced.has(add(w.start, -7 * k)))) put(false, 'Trois week-ends de course de suite : celui-ci est pour le repos.');
+    else if (soon && (sick || signs.length >= 2)) put(false, sick ? 'Tu es malade ou tu as mal : ne cours pas.' : `Repose-toi : ${signs.join(', et ')}.`);
+    else if (next && next.kind === 'light') put(true, 'Le meilleur moment : une semaine légère suit, tu pourras récupérer.', { best: true });
+    else put(true, soon && signs.length ? `Tu peux courir, mais ${signs.join(', et ')} : pars prudemment.` : 'Une course y remplace une séance dure.');
+  });
+  return out;
 }
