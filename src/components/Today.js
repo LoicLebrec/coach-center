@@ -935,7 +935,7 @@ export default function Today({
             <div className="today-session-title">{adapted.title}</div>
             <p className="today-hint">{[fmtDur(adapted.minutes), adapted.objective].filter(Boolean).join(' · ')}</p>
             {base.reason && <p className="today-reason">{base.reason}</p>}
-            {readiness.level !== 'go' && <p className="today-verdict-short">{lvl.text}</p>}
+            {readiness.level !== 'go' && <p className="today-verdict-short">{day.sleep?.used ? `${day.sleep.reason}. ` : ''}{lvl.text}</p>}
             {whyChanged(day) ? <p className="today-verdict-short">{whyChanged(day)}</p>
               : changes.length > 0 && <p className="today-verdict-short">Adapté aujourd’hui : {changes.join(', ')}.</p>}
             <ZoneBar blocks={adapted.blocks} />

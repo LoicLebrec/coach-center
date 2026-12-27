@@ -16,6 +16,7 @@ import { num } from './number';
 import { autoPlan } from './autoPlan';
 import { powerNow } from './personal';
 import { learnFrom } from './learn';
+import { readSleep } from './sleep';
 import { ZONE_PCT, personalTargets, recentEftp } from './targets';
 import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
 
@@ -442,10 +443,13 @@ export function computeDay({
   const week = plan ? autoWeek(plan.weeks[0], seasonState, overrides, today) : weekPlan(seasonState, date, { weaknesses, raceDays: cal.raceDays, overrides, responder, availability, today });
   const todayPlan = week.find(d => d.date === today) || {};
   const avail = availability?.[today] || null;
+  // The watch's night counts by itself. The athlete's own answer wins: « bon » cancels it, « mauvais » is not counted twice.
+  const sleep = readSleep(wellness, today);
+  const sleepPts = checkin.sleep === 'good' ? 0 : checkin.sleep === 'bad' ? Math.min(0, sleep.delta + 20) : sleep.delta;
   const readiness = computeReadiness({
     tsb: physio.tsb, hrvStatus: analysis.hrv?.status, hrvRatio: physio.hrvRatio,
     rhrDelta: analysis.rhr.delta ?? physio.rhrDelta, checkin,
-    extra: feedbackReadiness(feedback[yesterday]),
+    extra: [...feedbackReadiness(feedback[yesterday]), ...(sleepPts ? [{ delta: sleepPts, reason: sleep.reason }] : [])],
   });
   // A day off or a session moved here by the availability beats the calendar and the template.
   const availOverride = todayPlan.unavailable || todayPlan.movedFrom ? { type: todayPlan.type, minutes: todayPlan.minutes } : null;
@@ -473,7 +477,7 @@ export function computeDay({
   const cycle = plan ? null : suggestCycle({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
   const own = (w) => (w?.blocks ? { ...w, title: frTitle(w.title), blocks: w.blocks.map(b => ({ ...b, label: blockLabel(b), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
-    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
+    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
     // Compared with the session as planned, before the time available shortened it.
     changes: diffWorkouts(base.source === 'planned' && cal.planned?.workoutBlocks?.length ? { ...base, blocks: cal.planned.workoutBlocks } : base, adapted),
     form: formStatus(physio.tsb),
@@ -570,7 +574,7 @@ export function watchWorkout(day) {
   const { cal, base, adapted, readiness, targets } = day;
   if (cal.race || base.rest || readiness.level === 'rest' || !adapted?.blocks?.length) return null;
   const why = whyChanged(day);
-  const notes = [base.notes || adapted.objective, base.reason, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
+  const notes = [base.notes || adapted.objective, base.reason, day.sleep?.used && day.changes.length ? `${day.sleep.reason}.` : null, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
   return {
     name: adapted.title, description: sessionText(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
     moving_time: Math.round(blocksMinutes(adapted.blocks) * 60), tags: [`coach:${adapted.trainingType}`], trainingType: adapted.trainingType,
