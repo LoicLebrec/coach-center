@@ -15,10 +15,12 @@ import { analyzeTraining, decideSession, dataWeaknesses, estimateTss, suggestCyc
 import { num } from './number';
 import { autoPlan } from './autoPlan';
 import { powerNow } from './personal';
+import { learnFrom } from './learn';
 import { ZONE_PCT, personalTargets, recentEftp } from './targets';
 import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
 
 export { ZONE_PCT, groupSets, sessionText };
+export { profileFromData, weekRanges } from './responderProfile';
 export const TYPE_LABELS = {
   recovery: 'Récupération', endurance: 'Endurance', durability: 'Durabilité', tempo: 'Tempo', force: 'Force',
   sweetspot: 'Sous le seuil', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
@@ -364,9 +366,10 @@ export function buildCalendar(plannedEvents, events, today) {
 export const isAuto = (season) => (season?.mode || 'auto') !== 'manual';
 
 /** The season the app works out by itself (services/autoPlan), from what computeDay receives. */
-export function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, today, weeks = 4 }) {
+export function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, today, weeks = 4 }) {
+  const learned = learnFrom({ events: events.filter(e => e._auto).map(withClaudeBlocks), activities, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
-  return autoPlan({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: powerNow(both), today, weeks });
+  return autoPlan({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: powerNow(both), responder, learned, shock: season?.shock !== false, today, weeks });
 }
 
 /** Strength work goes around the rides of an automatic week. */
@@ -426,9 +429,9 @@ export function computeDay({
   if (pending?.cycleStart && pending.cycleStart <= today) season = { ...season, ...pending, pendingCycle: null };
   const physio = computePhysio(wellness, today);
   const cal = buildCalendar(plannedEvents, events, today);
-  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, today, weeks: 1 }) : null;
+  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, today, weeks: 1 }) : null;
   const seasonState = plan ? plan.weeks[0].state : getSeasonState(season, date);
-  const analysis = analyzeTraining({ wellness, activities, athlete, powerCurve, seasonState, weekLoad: plan ? plan.weeks[0].load : null, today });
+  const analysis = analyzeTraining({ shock: plan?.weeks[0].kind === 'shock', wellness, activities, athlete, powerCurve, seasonState, weekLoad: plan ? plan.weeks[0].load : null, today });
   // Manual cycle focus > limiter measured on the power curve > self-declared profile.
   const weaknesses = season?.cycleFocus && season.cycleFocus !== 'auto'
     ? [season.cycleFocus]
@@ -491,7 +494,7 @@ export function buildOutlook({ season, plannedEvents = [], events = [], weakness
   for (const e of all) byDay.set(dayOf(e), [...(byDay.get(dayOf(e)) || []), e]);
   const raceDays = new Set(all.filter(isRace).map(dayOf));
   const overrides = season?.dayOverrides || {};
-  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, today, weeks }) : null;
+  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, today, weeks }) : null;
   const ftp = num(athlete?.icu_ftp) || num(athlete?.ftp) || null;
   const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve });
   const mine = (bs) => bs.map(b => ({ ...b, label: blockLabel(b), pct: b.pct || targets.zones[b.zone] }));

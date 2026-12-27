@@ -1,3 +1,4 @@
+import { useResponderProfile } from '../services/useResponderProfile';
 import React, { useEffect, useMemo, useState } from 'react';
 import persistence from '../services/persistence';
 import { loadProfile } from '../services/athlete-profile';
@@ -29,44 +30,11 @@ const ZONE_COLORS = {
 const DAY_LETTERS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 
-const PROFILE_TTL_DAYS = 7;
-const PROFILE_HISTORY_DAYS = 730;
 
 /**
  * Responder profile from 2 years of Intervals.icu rides + weekly best-power curves.
  * Cached a week; the fetch is two requests and stays out of the app's main activity state.
  */
-function useResponderProfile() {
-  const [state, setState] = useState({ status: 'loading', profile: null });
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const cached = await persistence.getPref('responder-profile', null).catch(() => null);
-      const fresh = cached?.computedAt && Date.now() - new Date(cached.computedAt).getTime() < PROFILE_TTL_DAYS * 86400000;
-      if (cached?.profile && fresh) { if (alive) setState({ status: 'ok', profile: cached.profile }); return; }
-      if (!intervalsService.isConfigured()) {
-        if (alive) setState({ status: cached?.profile ? 'ok' : 'unavailable', profile: cached?.profile || null });
-        return;
-      }
-      try {
-        const newest = localDayKey();
-        const oldest = localDayKey(new Date(Date.now() - PROFILE_HISTORY_DAYS * 86400000));
-        const [acts, curves] = await Promise.all([
-          intervalsService.getActivities(oldest, newest),
-          intervalsService.getPowerCurves(weekRanges(oldest, newest)),
-        ]);
-        const profile = profileFromData(acts || [], curves);
-        persistence.savePref('responder-profile', { computedAt: new Date().toISOString(), profile }).catch(() => { });
-        if (alive) setState({ status: 'ok', profile });
-      } catch {
-        if (alive) setState({ status: cached?.profile ? 'ok' : 'error', profile: cached?.profile || null });
-      }
-    })();
-    return () => { alive = false; };
-  }, []);
-  return state;
-}
-
 /* ───────────────────────── UI bits ───────────────────────── */
 
 function ZoneBar({ blocks }) {
