@@ -61,7 +61,7 @@ test('the plan reaches the session, its reason and the watch', () => {
   const d = computeDay(o); expect(d.plan.load).toBeGreaterThan(200); expect(d.cycle).toBeNull(); expect(d.base.reason).toBeTruthy(); expect(watchWorkout(d).description).toContain(d.base.reason);
   const out = buildOutlook({ ...o, weeks: 2 }); const ahead = watchAhead(out, o.today);
   expect(Object.keys(ahead)).toHaveLength(6);
-  expect(out.flatMap(w => w.days).find(x => x.type === 'vo2').reason).toMatch(/315 W, contre 414 W/);
+  expect(out.flatMap(w => w.days).find(x => x.type === 'vo2').reason).toMatch(/315 W ces 6 dernières semaines, contre 414 W/);
 });
 const gpx = (elev, stepM = 20) => `<gpx><trk><trkseg>${elev.map((e, i) => `<trkpt lat="${(48 + (i * stepM) / 111195).toFixed(7)}" lon="2.0"><ele>${e}</ele></trkpt>`).join('')}</trkseg></trk></gpx>`;
 test('a GPX tells how long the climbs last', () => {

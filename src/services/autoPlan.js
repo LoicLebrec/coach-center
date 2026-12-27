@@ -255,7 +255,7 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
         : kind === 'break' ? 'Quelques sprints dans du facile suffisent à garder ta puissance pendant la coupure.'
         : f === 'durability' ? 'Des efforts quand tu es déjà fatigué, comme en fin de course.'
         : f === course?.raceProfile?.demand ? `Le parcours de ${course.name || course.title} demande des ${FOCUS_TEXT[f]}.`
-        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W, contre ${weakest.best} W sur un an.`
+        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.${weakest.pct < 85 ? ' Un écart pareil peut aussi venir d’un manque d’efforts à fond récents.' : ''}`
           : ph.season === 'cx' ? 'Le cyclo-cross se joue sur les départs et les relances.' : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
     });
 

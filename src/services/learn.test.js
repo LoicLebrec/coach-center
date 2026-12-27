@@ -1,3 +1,4 @@
+import { weeklyHistory } from './responderProfile';
 import { trialArm, TRIAL, armOf, trialSessions, readTrial, readSignals, rng, secsNearMax } from './learn';
 import { autoPlan } from './autoPlan';
 import { pickWorkout } from './periodization';
@@ -75,4 +76,9 @@ test('efforts on tired legs keep both the length and the efforts', () => {
 });
 test('in the cyclo-cross season the second session changes from week to week', () => {
   const w = run('2026-12-07').weeks.filter(x => x.kind === 'load' && x.label === 'Cyclo-cross').slice(0, 4).map(x => x.focus.join()); expect(new Set(w).size).toBeGreaterThan(1);
+});
+test('the weekly history keeps empty weeks and never counts a hidden ride as a rest week silently', () => {
+  const h = weeklyHistory([{ type: 'Ride', start_date_local: '2026-12-01T10:00:00', moving_time: 7200, icu_training_load: 90, icu_weighted_avg_watts: 200, icu_zone_times: [{ id: 'Z2', secs: 6000 }, { id: 'SS', secs: 60 }] }, { source: 'STRAVA', start_date_local: '2026-12-15T10:00:00' }],
+    { list: [{ id: 'r.2026-11-30.2026-12-06', secs: [5, 300], values: [900, 330] }] }, [{ id: '2026-12-02', restingHR: 50, ctl: 40 }], { oldest: '2026-11-30', newest: '2026-12-20' });
+  expect(h).toHaveLength(3); expect(h[0]).toMatchObject({ week: '2026-11-30', hours: 2, load: 90, daysOff: 6, zones: { Z2: 100 }, best: { '5s': 900, '5m': 330 }, restingHr: 50, fitness: 40 }); expect(h[1].rides).toBe(0); expect(h[2].hidden).toBe(1);
 });

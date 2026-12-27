@@ -20,7 +20,7 @@ import { ZONE_PCT, personalTargets, recentEftp } from './targets';
 import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
 
 export { ZONE_PCT, groupSets, sessionText };
-export { profileFromData, weekRanges } from './responderProfile';
+export { profileFromData, weekRanges, weeklyHistory } from './responderProfile';
 export const TYPE_LABELS = {
   recovery: 'Récupération', endurance: 'Endurance', durability: 'Durabilité', tempo: 'Tempo', force: 'Force',
   sweetspot: 'Sous le seuil', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
