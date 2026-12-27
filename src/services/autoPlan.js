@@ -9,6 +9,7 @@
 import { isHardActivity, estimateTss } from './coachEngine';
 import { num } from './number';
 import { trialArm, TRIAL } from './learn';
+import { weakPoint } from './personal';
 
 const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const at = (k) => new Date(`${k}T12:00:00`);
@@ -161,8 +162,9 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
   const w = wellness.filter(x => x?.id && x.id < today).sort((a, b) => a.id.localeCompare(b.id)).pop();
   const ctl = num(w?.icu_ctl ?? w?.ctl) || habits.recent / 7 || 30;
   const hold = ctl * 7;
-  const weakest = power.length >= 3 ? power.reduce((b, p) => (p.pct < b.pct ? p : b)) : null;
-  const weak = weakest && weakest.pct < 93 ? { 5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold' }[weakest.secs] : null;
+  const point = weakPoint(power, activities, today); const { weakest } = point;
+  if (point.reason === 'unmeasured' && power.length) assumptions.push(`Depuis 6 semaines, ${point.measured} de tes ${point.rides} sorties ont la puissance : c’est trop peu pour trouver un point faible. Le plan suit les besoins de ta discipline.`);
+  const weak = weakest ? { 5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold' }[weakest.secs] : null;
   // Measured response to past blocks (responderProfile): more or less volume, intensity, rest than most.
   const resp = { volume: responder?.volume || 0, intensity: responder?.intensity || 0, rest: responder?.rest || 0 };
   const level0 = clamp((ctl < 40 ? 1 : ctl < 70 ? 2 : 3) + resp.intensity, 1, 4);
@@ -255,7 +257,7 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
         : kind === 'break' ? 'Quelques sprints dans du facile suffisent à garder ta puissance pendant la coupure.'
         : f === 'durability' ? 'Des efforts quand tu es déjà fatigué, comme en fin de course.'
         : f === course?.raceProfile?.demand ? `Le parcours de ${course.name || course.title} demande des ${FOCUS_TEXT[f]}.`
-        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.${weakest.pct < 85 ? ' Un écart pareil peut aussi venir d’un manque d’efforts à fond récents.' : ''}`
+        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.`
           : ph.season === 'cx' ? 'Le cyclo-cross se joue sur les départs et les relances.' : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
     });
 

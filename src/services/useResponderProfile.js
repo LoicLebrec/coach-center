@@ -30,7 +30,8 @@ export function useResponderProfile() {
     const set = (s) => { if (alive) setState(s); };
     (async () => {
       const cached = await persistence.getPref('responder-profile', null).catch(() => null);
-      if (cached?.profile && cached.computedAt && Date.now() - new Date(cached.computedAt).getTime() < TTL_DAYS * 86400000) { set({ status: 'ok', profile: cached.profile }); return; }
+      // An unfinished profile is read again each time: it may be ready now.
+      if (cached?.profile?.ready && cached.computedAt && Date.now() - new Date(cached.computedAt).getTime() < TTL_DAYS * 86400000) { set({ status: 'ok', profile: cached.profile }); return; }
       if (cached?.profile) set({ status: 'ok', profile: cached.profile });
       try {
         pending = pending || compute().finally(() => { pending = null; });
