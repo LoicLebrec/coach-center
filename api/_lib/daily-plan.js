@@ -842,52 +842,52 @@ const SINGLES = [
     }),
     ride({
         id: 'rec-45', title: 'Recovery Spin 45′', trainingType: 'recovery', phases: ALL,
-        objective: 'Absorb load, flush fatigue', notes: 'Very easy, high cadence, no efforts.',
+        objective: 'Faire passer la fatigue', notes: 'Très facile, en tournant vite, sans effort.',
         blocks: [easy(40, 'Easy Spin'), cd(5)],
     }),
     ride({
         id: 'rec-mobility', title: 'Recovery Spin + Mobility', trainingType: 'recovery', phases: ALL,
-        objective: 'Absorb load and improve freshness', notes: 'Low-intensity neural reset and mobility block.',
+        objective: 'Digérer la charge et retrouver de la fraîcheur', notes: 'Très facile, puis quelques exercices de mobilité.',
         blocks: [easy(35, 'Easy Spin'), easy(20, 'Mobility')],
     }),
     ride({
         id: 'end-60', title: 'Endurance 1h', trainingType: 'endurance', phases: ALL,
-        objective: 'Aerobic maintenance', notes: 'Steady Z2, conversational.',
+        objective: 'Entretenir l’endurance', notes: 'Régulier, tu dois pouvoir parler.',
         blocks: [wu(10), z2(42), cd(8)],
     }),
     ride({
         id: 'end-90', title: 'Z2 Endurance Ride', trainingType: 'endurance', phases: ALL,
-        objective: 'Aerobic base and fat oxidation', notes: 'Long steady aerobic work with minimal drift.',
+        objective: 'Construire l’endurance', notes: 'Long et régulier, sans que le cœur s’emballe.',
         blocks: [wu(12), z2(70), { label: 'Cadence Skills', durationMin: 8, zone: 'Z3' }, cd(10)],
     }),
     ride({
         id: 'end-cadence', title: 'Endurance + Cadence Drills', trainingType: 'endurance', phases: ['transition', 'base'],
-        objective: 'Pedaling efficiency at high rpm', notes: 'Spin-ups to 110–120 rpm, stay smooth.',
+        objective: 'Pédaler mieux à haute cadence', notes: 'Monte à 110–120 tours par minute, sans rebondir sur la selle.',
         blocks: [wu(15), z2(20), ...reps(6, 1, 'Z3', 2, 'High cadence', 'Z2'), z2(20), cd(10)],
     }),
     ride({
         id: 'end-sprints', title: 'Endurance + Sprint Touches', trainingType: 'endurance', phases: ['base', 'build', 'peak', 'competition'],
-        objective: 'Aerobic base while keeping neuromuscular sharpness', notes: '6 × 8 s sprints spread through a Z2 ride.',
+        objective: 'Endurance en gardant de l’explosivité', notes: '6 sprints de 8 s répartis dans la sortie.',
         blocks: [wu(15), z2(15), ...reps(6, 0.13, 'Z7', 6, 'Sprint', 'Z2'), z2(15), cd(10)],
     }),
     ride({
         id: 'end-tempo-finish', title: 'Endurance + Tempo Finish', trainingType: 'endurance', phases: ['base', 'build'],
-        objective: 'Aerobic volume with a controlled finish', notes: 'Last 20′ in tempo, like riding home at the front of the group.',
+        objective: 'Du volume, avec une fin tenue', notes: 'Les 20 dernières minutes au tempo, comme si tu ramenais le groupe.',
         blocks: [wu(15), z2(80), { label: 'Tempo finish', durationMin: 20, zone: 'Z3' }, cd(10)],
     }),
     ride({
         id: 'openers-45', title: 'Race Openers', trainingType: 'openers', phases: ['peak', 'competition', 'taper'],
-        objective: 'Pre-race activation', notes: 'Day before a race. Open the engine, don’t dig a hole.',
+        objective: 'Réveiller les jambes avant la course', notes: 'La veille de la course : réveille, ne fatigue pas.',
         blocks: [wu(15), { label: 'Build', durationMin: 5, zone: 'Z3' }, ...reps(3, 1, 'Z5', 3, 'Opener'), ...reps(3, 0.17, 'Z7', 2, 'Sprint', 'Z2'), cd(8)],
     }),
     ride({
         id: 'openers-short', title: 'Short Openers 40′', trainingType: 'openers', phases: ['peak', 'competition', 'taper'],
-        objective: 'Pre-race activation, minimal cost', notes: '3 × 30 s at race pace, 2 standing sprints.',
+        objective: 'Réveiller les jambes sans fatiguer', notes: '3 fois 30 s à allure course, 2 sprints debout.',
         blocks: [wu(15), ...reps(3, 0.5, 'Z6', 3, 'Opener'), easy(3), ...reps(2, 0.13, 'Z7', 3, 'Sprint', 'Z2'), cd(8)],
     }),
     {
         id: 'race-a', title: 'A-Race Objective', type: 'Race', kind: 'race', trainingType: 'race', phases: ['competition', 'peak'],
-        objective: 'Season peak race', notes: 'Primary event objective. Protect taper and freshness.',
+        objective: 'Course objectif', notes: 'Ta course principale. Garde de la fraîcheur.',
         blocks: [
             { label: 'Pre-race Prep', durationMin: 20, zone: 'Z2' },
             { label: 'Openers', durationMin: 10, zone: 'Z4' },
@@ -896,7 +896,7 @@ const SINGLES = [
     },
     {
         id: 'run-long', title: 'Long Run Aerobic', type: 'Run', kind: 'training', trainingType: 'endurance', phases: ['transition', 'base'],
-        objective: 'Running aerobic durability', notes: 'Steady easy pace with cadence consistency.',
+        objective: 'Running aerobic durability', notes: 'Allure facile et régulière.',
         blocks: [
             { label: 'Warmup Jog', durationMin: 10, zone: 'Z1' },
             { label: 'Aerobic Run', durationMin: 70, zone: 'Z2' },
@@ -912,8 +912,8 @@ const FAMILIES = [
     // ── Long endurance: volume progression ──
     ...family({
         family: 'long-z2', familyLabel: 'Sortie longue Z2', trainingType: 'endurance', phases: ['base', 'build', 'competition'],
-        objective: 'Mitochondrial density, fat oxidation, durability',
-        notes: 'Fuel 60–90 g carbs/h — also trains the gut for racing.',
+        objective: 'Endurance de fond et résistance à la fatigue',
+        notes: 'Mange 60 à 90 g de glucides par heure, comme en course.',
     }, [
         { title: 'Long Z2 2h', blocks: [wu(15), z2(95), cd(10)] },
         { title: 'Long Z2 2h30', blocks: [wu(15), z2(125), cd(10)] },
@@ -925,8 +925,8 @@ const FAMILIES = [
     // ── Durability: quality AFTER long Z2 (Maunder et al. 2021) ──
     ...family({
         family: 'durability', familyLabel: 'Durabilité (efforts en fatigue)', trainingType: 'durability', phases: ['build', 'peak', 'competition'],
-        objective: 'Hold power late in a race, when others fade',
-        notes: 'Intervals come after long Z2 on purpose: races are decided when you are already tired. Fuel well from the start.',
+        objective: 'Tenir la puissance en fin de course',
+        notes: 'L’intensité vient après l’endurance, comme en course quand tu es déjà fatigué. Mange dès le départ.',
         ref: 'Maunder et al., Sports Med 2021 — “durability”',
     }, [
         { title: 'Durability 2h: 90′ Z2 + 3×8′ SS', blocks: [wu(15), z2(75), ...reps(3, 8, 'Z3', 4, 'Late SS'), cd(10)] },
@@ -938,8 +938,8 @@ const FAMILIES = [
     // ── Force: low cadence (winter) ──
     ...family({
         family: 'force', familyLabel: 'Force basse cadence', trainingType: 'force', phases: ['base'],
-        objective: 'Muscular strength on the bike',
-        notes: '50–60 rpm, seated, upper body quiet. Evidence is mixed vs gym work — stop if knees complain.',
+        objective: 'Force sur le vélo',
+        notes: '50 à 60 tours par minute, assis, le haut du corps calme. Arrête si les genoux font mal.',
     }, [
         { title: 'Force 4×5′ @55rpm', blocks: [wu(15), ...reps(4, 5, 'Z3', 4, 'Force 55rpm', 'Z2'), z2(15), cd(8)] },
         { title: 'Force 5×6′ @55rpm', blocks: [wu(15), ...reps(5, 6, 'Z3', 4, 'Force 55rpm', 'Z2'), z2(10), cd(8)] },
@@ -951,7 +951,7 @@ const FAMILIES = [
     // ── Tempo ──
     ...family({
         family: 'tempo', familyLabel: 'Tempo', trainingType: 'tempo', phases: ['base', 'build'],
-        objective: 'Muscular endurance, lactate clearance', notes: '80–88% FTP, steady, nose breathing possible at the start.',
+        objective: 'Endurance musculaire', notes: 'Régulier, tu respires encore par le nez au début.',
     }, [
         { title: 'Tempo 3×10′', blocks: [wu(15), ...reps(3, 10, 'Z3', 5, 'Tempo', 'Z2'), cd(10)] },
         { title: 'Tempo 3×15′', blocks: [wu(15), ...reps(3, 15, 'Z3', 5, 'Tempo', 'Z2'), cd(10)] },
@@ -963,7 +963,7 @@ const FAMILIES = [
     // ── Tempo with bursts (winter race-specificity) ──
     ...family({
         family: 'tempo-bursts', familyLabel: 'Tempo + relances', trainingType: 'tempo', phases: ['base', 'build'],
-        objective: 'Keep punch alive during base', notes: 'Tempo with a 10 s seated burst every 3′. Back to tempo immediately after.',
+        objective: 'Garder du punch en hiver', notes: 'Une relance assise de 10 s toutes les 3 minutes, puis retour direct au tempo.',
     }, [
         { title: 'Tempo Bursts 2×12′', blocks: [wu(15), ...sets(2, 4, 2.83, 'Z3', 0.17, 6, 'Tempo', 'Z7'), cd(10)] },
         { title: 'Tempo Bursts 2×18′', blocks: [wu(15), ...sets(2, 6, 2.83, 'Z3', 0.17, 6, 'Tempo', 'Z7'), cd(10)] },
@@ -973,7 +973,7 @@ const FAMILIES = [
     // ── Sweet spot ──
     ...family({
         family: 'sweetspot', familyLabel: 'Sweet spot', trainingType: 'sweetspot', phases: ['base', 'build'],
-        objective: 'High aerobic load with manageable cost', notes: '88–93% FTP.',
+        objective: 'Beaucoup de travail utile pour une fatigue raisonnable', notes: 'Juste sous le seuil.',
     }, [
         { title: 'Sweet Spot 3×10', blocks: [wu(15), ...reps(3, 10, 'Z3', 5, 'SS'), cd(10)] },
         { title: 'Sweet Spot 3×12', blocks: [wu(12), ...reps(3, 12, 'Z3', 5, 'SS'), cd(8)] },
@@ -986,7 +986,7 @@ const FAMILIES = [
     // ── Classic threshold ──
     ...family({
         family: 'threshold', familyLabel: 'Seuil classique', trainingType: 'threshold', phases: ['build', 'peak'],
-        objective: 'Raise FTP and time-to-exhaustion at FTP', notes: '95–100% FTP, even pacing.',
+        objective: 'Monter le seuil et le tenir plus longtemps', notes: 'Au seuil, à puissance égale.',
     }, [
         { title: 'Threshold 4×8', blocks: [wu(15), ...reps(4, 8, 'Z4', 4, 'Threshold'), cd(10)] },
         { title: 'Threshold 3×12', blocks: [wu(15), ...reps(3, 12, 'Z4', 5, 'Threshold'), cd(10)] },
@@ -999,8 +999,8 @@ const FAMILIES = [
     // ── Norwegian-style controlled threshold ──
     ...family({
         family: 'norwegian', familyLabel: 'Seuil “norvégien” contrôlé', trainingType: 'threshold', phases: ['base', 'build', 'competition'],
-        objective: 'Lots of time just under threshold at low cost',
-        notes: '90–95% FTP only — never over. Short 1–2′ rests. Should feel “controlled hard”. If you have a lactate meter: ~2–3.5 mmol.',
+        objective: 'Beaucoup de temps juste sous le seuil, sans se cramer',
+        notes: 'Jamais au-dessus du seuil. Dur mais maîtrisé, avec des pauses courtes.',
         ref: 'Méthode norvégienne (Bakken / Ingebrigtsen) — pratique d’entraîneurs, adaptée au vélo',
     }, [
         { title: 'Norwegian 5×6′ / 1′', blocks: [wu(20), ...reps(5, 6, 'Z4', 1, 'Sub-threshold'), cd(10)] },
@@ -1012,7 +1012,7 @@ const FAMILIES = [
     // ── Over-unders ──
     ...family({
         family: 'over-under', familyLabel: 'Over-unders', trainingType: 'threshold', phases: ['build', 'peak', 'competition'],
-        objective: 'Clear lactate while still riding hard — like surges in a break',
+        objective: 'Encaisser les relances en restant fort',
         notes: 'Under 95% FTP / over 110–115% FTP.',
     }, [
         { title: 'Over-Unders 3×6′ (2/1)', blocks: [wu(15), ...overUnder(3, 2, 2, 1, 5), cd(10)] },
@@ -1024,7 +1024,7 @@ const FAMILIES = [
     // ── VO2 long intervals ──
     ...family({
         family: 'vo2-long', familyLabel: 'VO2 intervalles longs', trainingType: 'vo2', phases: ['build', 'peak'],
-        objective: 'Raise aerobic ceiling', notes: '106–120% FTP, equal recovery. Last rep should be as good as the first.',
+        objective: 'Relever ton plafond aérobie', notes: 'La dernière répétition doit être aussi bonne que la première.',
     }, [
         { title: 'VO2 4×4′', blocks: [wu(15), ...reps(4, 4, 'Z5', 4, 'VO2'), cd(10)] },
         { title: 'VO2 5×4′', blocks: [wu(15), ...reps(5, 4, 'Z5', 4, 'VO2'), cd(10)] },
@@ -1035,7 +1035,7 @@ const FAMILIES = [
     // ── Rønnestad 30/15 ──
     ...family({
         family: 'ronnestad', familyLabel: 'Rønnestad 30/15', trainingType: 'vo2', phases: ['build', 'peak', 'competition'],
-        objective: 'Maximum time near VO2max', notes: '30 s hard (~120% FTP) / 15 s easy. Sets of ~10′, 3′ between sets.',
+        objective: 'Passer le plus de temps possible près de ton maximum', notes: '30 s fort, 15 s facile. 3 minutes faciles entre les séries.',
         ref: 'Rønnestad et al., Scand J Med Sci Sports 2015 — short vs long intervals',
     }, [
         { title: 'Rønnestad 30/15 2×10', blocks: [wu(20), ...sets(2, 10, 0.5, 'Z5', 0.25, 3, '30/15'), cd(10)] },
@@ -1046,7 +1046,7 @@ const FAMILIES = [
     // ── 40/20 ──
     ...family({
         family: 'vo2-4020', familyLabel: 'VO2 40/20', trainingType: 'vo2', phases: ['peak', 'competition'],
-        objective: 'Race-like VO2 with incomplete recovery', notes: '40 s hard / 20 s easy.',
+        objective: 'Efforts de course, récupération incomplète', notes: '40 s fort, 20 s facile.',
     }, [
         { title: 'VO2 40/20 2×8', blocks: [wu(15), ...sets(2, 8, 0.67, 'Z5', 0.33, 5, '40/20'), cd(10)] },
         { title: 'VO2 40/20 3×8', blocks: [wu(15), ...sets(3, 8, 0.67, 'Z5', 0.33, 5, '40/20'), cd(10)] },
@@ -1056,8 +1056,8 @@ const FAMILIES = [
     // ── Fast-start VO2 (varied intensity inside the rep) ──
     ...family({
         family: 'vo2-faststart', familyLabel: 'VO2 départ rapide', trainingType: 'vo2', phases: ['build', 'peak', 'competition'],
-        objective: 'Reach VO2 faster in each rep → more time near max',
-        notes: 'Start each rep hard (~130% FTP) then settle at 105–110%. Feels like closing a gap then holding the wheel.',
+        objective: 'Monter vite à ton maximum, puis y rester',
+        notes: 'Pars fort puis stabilise, comme pour boucher un trou et tenir la roue.',
         ref: 'Bossi et al., IJSPP 2020 — power variation within work intervals',
     }, [
         { title: 'Fast-Start VO2 4×4′', blocks: [wu(15), ...combo(4, { label: 'fast start', min: 1, zone: 'Z6' }, { label: 'hold', min: 3, zone: 'Z5' }, 4, 'VO2'), cd(10)] },
@@ -1068,7 +1068,7 @@ const FAMILIES = [
     // ── Anaerobic capacity ──
     ...family({
         family: 'anaerobic', familyLabel: 'Capacité anaérobie', trainingType: 'anaerobic', phases: ['peak', 'competition'],
-        objective: 'Glycolytic power and buffering for 30 s–2′ efforts', notes: '130–150% FTP, long easy recoveries.',
+        objective: 'Tenir les efforts de 30 s à 2 minutes', notes: 'Très fort, avec de longues récupérations faciles.',
     }, [
         { title: 'Anaerobic 6×45s', blocks: [wu(20), ...reps(6, 0.75, 'Z6', 4, 'Anaerobic'), cd(10)] },
         { title: 'Anaerobic 6×1′', blocks: [wu(20), ...reps(6, 1, 'Z6', 4, 'Anaerobic'), cd(10)] },
@@ -1079,7 +1079,7 @@ const FAMILIES = [
     // ── Microbursts 15/15 ──
     ...family({
         family: 'microbursts', familyLabel: 'Microbursts 15/15', trainingType: 'anaerobic', phases: ['build', 'peak', 'competition'],
-        objective: 'Repeated short surges — crits and small-group racing', notes: '15 s ~150% FTP / 15 s ~50%. Seated, high cadence.',
+        objective: 'Enchaîner les relances courtes', notes: '15 s très fort, 15 s facile. Assis, en tournant vite.',
     }, [
         { title: 'Microbursts 2×8′', blocks: [wu(15), ...sets(2, 16, 0.25, 'Z6', 0.25, 5, '15/15'), cd(10)] },
         { title: 'Microbursts 3×8′', blocks: [wu(15), ...sets(3, 16, 0.25, 'Z6', 0.25, 5, '15/15'), cd(10)] },
@@ -1089,7 +1089,7 @@ const FAMILIES = [
     // ── Sprint Pmax ──
     ...family({
         family: 'sprint-pmax', familyLabel: 'Sprint Pmax', trainingType: 'sprint', phases: ['base', 'build', 'peak', 'competition'],
-        objective: 'Peak power, PCr system', notes: 'Max from rolling start, 100–120 rpm. Full recovery — quality over fatigue.',
+        objective: 'Puissance maximale', notes: 'À fond, départ lancé. Récupère complètement entre chaque.',
         ref: 'Haugen et al., SJMSS 2019 — sprint development',
     }, [
         { title: 'Sprint Pmax 6×8s', blocks: [wu(20), ...reps(6, 0.13, 'Z7', 4, 'Sprint', 'Z2'), z2(10), cd(10)] },
@@ -1101,8 +1101,8 @@ const FAMILIES = [
     // ── Standing starts (torque) ──
     ...family({
         family: 'standing-starts', familyLabel: 'Départs arrêtés (couple)', trainingType: 'sprint', phases: ['base', 'build'],
-        objective: 'Force production at low speed — relaunches out of corners',
-        notes: 'From ~15 km/h in a big gear (53×15), 10–12 s all-out standing. Full recovery.',
+        objective: 'Relancer fort à la sortie des virages',
+        notes: 'Depuis 15 km/h sur un gros braquet, 10 à 12 s à fond, debout. Récupère complètement.',
     }, [
         { title: 'Standing Starts 6×10s', blocks: [wu(20), ...reps(6, 0.17, 'Z7', 4, 'Standing start', 'Z2'), z2(10), cd(10)] },
         { title: 'Standing Starts 8×12s', blocks: [wu(20), ...reps(8, 0.2, 'Z7', 4, 'Standing start', 'Z2'), cd(10)] },
@@ -1112,7 +1112,7 @@ const FAMILIES = [
     // ── Repeated sprint ability ──
     ...family({
         family: 'rsa', familyLabel: 'Sprints répétés (RSA)', trainingType: 'sprint', phases: ['peak', 'competition'],
-        objective: 'Sprint again and again with incomplete recovery', notes: '10 s max / 20 s easy, 3′ between sets.',
+        objective: 'Répéter les sprints sans récupérer complètement', notes: '10 s à fond, 20 s facile. 3 minutes entre les séries.',
     }, [
         { title: 'RSA 2×(5×10s/20s)', blocks: [wu(20), ...sets(2, 5, 0.17, 'Z7', 0.33, 3, 'RSA'), z2(15), cd(10)] },
         { title: 'RSA 3×(5×10s/20s)', blocks: [wu(20), ...sets(3, 5, 0.17, 'Z7', 0.33, 3, 'RSA'), z2(10), cd(10)] },
@@ -1123,7 +1123,7 @@ const FAMILIES = [
     // ── Race simulation: surge every ~2′ ──
     ...family({
         family: 'race-sim', familyLabel: 'Simulation course (relances)', trainingType: 'race_sim', phases: ['peak', 'competition'],
-        objective: 'Survive a surge every 2′, then ride threshold', notes: '15 s max / 1′45 Z2, then threshold — like a hard circuit race.',
+        objective: 'Encaisser une attaque toutes les 2 minutes, puis rouler au seuil', notes: '15 s à fond, 1 min 45 en endurance, puis au seuil : comme en course.',
     }, [
         { title: 'Race Sim 8×15s + 1×10′', blocks: [wu(20), ...reps(8, 0.25, 'Z7', 1.75, 'Surge', 'Z2'), easy(6), { label: 'Threshold', durationMin: 10, zone: 'Z4' }, cd(10)] },
         { title: 'Race Sim 10×15s + 2×10′', blocks: [wu(20), ...reps(10, 0.25, 'Z7', 1.75, 'Surge', 'Z2'), easy(6), ...reps(2, 10, 'Z4', 5, 'Threshold'), cd(10)] },
@@ -1133,7 +1133,7 @@ const FAMILIES = [
     // ── Attack + breakaway ──
     ...family({
         family: 'breakaway', familyLabel: 'Attaque + échappée', trainingType: 'race_sim', phases: ['build', 'peak', 'competition'],
-        objective: 'Go clear, then hold threshold', notes: '1′ attack (~130% FTP) straight into threshold, no pause.',
+        objective: 'Sortir du groupe, puis tenir au seuil', notes: 'Une minute d’attaque, puis directement au seuil.',
     }, [
         { title: 'Breakaway 3×(1′ + 6′)', blocks: [wu(20), ...combo(3, { label: 'attack', min: 1, zone: 'Z6' }, { label: 'hold', min: 6, zone: 'Z4' }, 5, 'Break'), cd(10)] },
         { title: 'Breakaway 3×(1′ + 8′)', blocks: [wu(20), ...combo(3, { label: 'attack', min: 1, zone: 'Z6' }, { label: 'hold', min: 8, zone: 'Z4' }, 5, 'Break'), cd(10)] },
@@ -1481,7 +1481,7 @@ const ZONE_IF = { Z1: 0.5, Z2: 0.65, Z3: 0.83, Z4: 0.98, Z5: 1.13, Z6: 1.35, Z7:
 function estimateTss(blocks = []) {
   return Math.round(blocks.reduce((s, b) => {
     const h = (Number(b.durationMin) || 0) / 60;
-    const f = ZONE_IF[b.zone] ?? 0.65;
+    const f = b.pct ? Math.min(1.7, (b.pct[0] + b.pct[1]) / 200) : ZONE_IF[b.zone] ?? 0.65;
     return s + h * f * f * 100;
   }, 0));
 }
@@ -1910,6 +1910,138 @@ function asNumber(...values) {
 }
 
 
+/***/ }),
+/* 8 */
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   ZONE_PCT: () => (/* binding */ ZONE_PCT),
+/* harmony export */   personalTargets: () => (/* binding */ personalTargets),
+/* harmony export */   recentEftp: () => (/* binding */ recentEftp)
+/* harmony export */ });
+/* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(7);
+/* harmony import */ var _coachEngine__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(6);
+/**
+ * Power targets in % of the FTP set in Intervals.icu, sized on what the athlete has done in
+ * the last 42 days instead of the textbook zone: the FTP estimate for Z1-Z4, the best
+ * 5 minutes for Z5, the best minute for Z6. Without data the textbook range stays.
+ */
+
+
+
+const ZONE_PCT = {
+  Z1: [45, 55], Z2: [56, 75], Z3: [76, 90],
+  Z4: [91, 105], Z5: [106, 120], Z6: [121, 150], Z7: [151, 200],
+};
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+function recentEftp(activities = [], today) {
+  const since = new Date(`${today}T12:00:00Z`); since.setUTCDate(since.getUTCDate() - 42);
+  const from = since.toISOString().slice(0, 10);
+  const all = activities.filter(a => { const d = String(a.start_date_local || '').slice(0, 10); return d >= from && d <= today; })
+    .map(a => (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.icu_pm_ftp_watts) ?? (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.icu_pm_ftp) ?? (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.icu_eftp)).filter(w => w > 80);
+  return all.length ? Math.round(Math.max(...all)) : null;
+}
+
+function personalTargets({ ftp, eftp = null, recentCurve = null }) {
+  if (!ftp) return { zones: ZONE_PCT, why: null };
+  const curve = (0,_coachEngine__WEBPACK_IMPORTED_MODULE_1__.parsePowerCurve)(recentCurve);
+  const best = (secs) => curve.find(p => p.secs === secs)?.watts || null;
+  // Never harder than the FTP that is set: a higher estimate is proposed as a new FTP instead.
+  const k = eftp ? clamp(eftp / ftp, 0.8, 1) : 1;
+  const zones = Object.fromEntries(Object.entries(ZONE_PCT).map(([z, r]) => [z, z <= 'Z4' ? r.map(v => Math.round(v * k)) : r]));
+  const b5 = best(300); const b1 = best(60); const why = [];
+  if (k < 0.98) why.push(`ton niveau actuel, environ ${eftp} W au seuil`);
+  if (b5) {
+    const lo = clamp((b5 / ftp) * 98, 96, 115); zones.Z5 = [Math.round(lo), Math.round(clamp((b5 / ftp) * 105, lo + 4, 122))];
+    why.push(`tes 5 min à ${Math.round(b5)} W`);
+  }
+  if (b1) {
+    const lo = clamp((b1 / ftp) * 85, zones.Z5[1] + 1, 140); zones.Z6 = [Math.round(lo), Math.round(clamp((b1 / ftp) * 95, lo + 5, 160))];
+    why.push(`ta minute à ${Math.round(b1)} W`);
+  }
+  return { zones, why: why.length ? `Watts calés sur ${why.join(', ')}.` : null };
+}
+
+
+/***/ }),
+/* 9 */
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+__webpack_require__.r(__webpack_exports__);
+/* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   frLabel: () => (/* binding */ frLabel),
+/* harmony export */   frTitle: () => (/* binding */ frTitle),
+/* harmony export */   groupSets: () => (/* binding */ groupSets),
+/* harmony export */   sessionText: () => (/* binding */ sessionText)
+/* harmony export */ });
+/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(8);
+/** Session blocks ↔ the workout text Intervals.icu turns into steps on the watch. */
+
+
+const LABELS = [
+  [/^(30\/15|40\/20)\b.*/, 'Fort'], [/^(15\/15\b.*|anaerobic)$/i, 'Très fort'], [/^RSA\b.*/, 'Sprint'], [/^Tempo S\d$/, 'Tempo'], [/^Easy Spin$/i, 'Facile'],
+  [/^Mobility$/i, 'Mobilité'], [/^Build$/, 'Monte progressivement'], [/^Late (?=SS|VO2)/, ''], [/^Late threshold$/, 'Seuil'], [/^SS$/, 'Sous le seuil'],
+  [/^Final sprint$/i, 'Sprint final'], [/^Force \d+ ?rpm$/i, 'Force, gros braquet'], [/^Sub-threshold$/i, 'Juste sous le seuil'], [/^Standing start$/i, 'Départ arrêté'],
+  [/^Surge$/i, 'Attaque'], [/^Break attack$/i, 'Attaque'], [/^Break hold$/i, 'Tenir au seuil'], [/^High cadence$/i, 'Haute cadence'],
+  [/^warm.?up.*/i, 'Échauffement'], [/^cool.?down.*/i, 'Retour au calme'], [/^set recovery/i, 'Récup entre séries'], [/^recover(y)?$/i, 'Récup'],
+  [/^(threshold)$/i, 'Seuil'], [/^openers?$/i, 'Accélération'], [/fast start/i, 'départ rapide'], [/^o\/u .* under$/i, 'Juste sous le seuil'], [/^o\/u .* over$/i, 'Juste au-dessus du seuil'],
+  [/attack/i, 'attaque'], [/\bhold\b/i, 'tenir'], [/tempo finish/i, 'Fin au tempo'], [/burst/i, 'relance'], [/sweet ?spot/i, 'Sous le seuil'], [/cadence skills?/i, 'Vélocité'],
+];
+const frLabel = (label) => LABELS.reduce((s, [re, to]) => s.replace(re, to), String(label || 'Bloc').replace(/\s*#\d+/, '').trim()) || 'Bloc';
+
+const TITLES = [
+  [/^Long Z2/, 'Endurance longue'], [/^Endurance \+ Cadence Drills/, 'Endurance et vélocité'], [/^Endurance \+ Sprint Touches/, 'Endurance et sprints courts'],
+  [/^Endurance \+ Tempo Finish/, 'Endurance, fin au tempo'], [/^Recovery Spin \+ Mobility/, 'Récupération et mobilité'], [/^Recovery Spin/, 'Récupération'],
+  [/^Race Openers/, 'Déblocage avant course'], [/^Short Openers/, 'Déblocage court'], [/^Race Sim/, 'Simulation de course'], [/^Durability/, 'Endurance avec intensité'],
+  [/^Fast-Start VO2/, 'VO2 départ rapide'], [/^Rønnestad 30\/15/, '30/15'], [/^Microbursts/, 'Micro-relances'], [/^Norwegian/, 'Blocs juste sous le seuil'],
+  [/^Over-Unders/, 'Autour du seuil'], [/^RSA/, 'Sprints répétés'], [/^Sprint Pmax/, 'Sprints à fond'], [/^Standing Starts/, 'Départs arrêtés'],
+  [/^Sweet Spot/, 'Sous le seuil'], [/^Tempo Bursts/, 'Tempo et relances'], [/^Threshold/, 'Seuil'], [/^Anaerobic/, 'Efforts courts'], [/^Breakaway/, 'Échappée'],
+  [/^Z2 Endurance Ride/, 'Endurance'],
+  // Length and repeats change with the day: they are shown next to the title, never in it.
+  [/^(30\/15|VO2 40\/20|(?!Test)[^\d(]*?[^\d\s(])\s+\d+(?:h|×|s|′).*$/, '$1'],
+];
+const frTitle = (t) => TITLES.reduce((s, [re, to]) => s.replace(re, to), String(t || ''));
+
+const key = (b) => `${frLabel(b.label)}|${Math.round((Number(b.durationMin) || 0) * 60)}|${b.zone}|${(b.pct || []).join('-')}`;
+
+/** Consecutive repeats of 1 to 4 steps → [{ n, steps }]. */
+function groupSets(blocks = []) {
+  const out = []; const keys = blocks.map(key);
+  let i = 0;
+  while (i < blocks.length) {
+    let best = { n: 1, len: 1 };
+    for (let len = 2; len <= 4; len++) {
+      let n = 1;
+      while (i + (n + 1) * len <= blocks.length && keys.slice(i, i + len).every((k, j) => k === keys[i + n * len + j])) n++;
+      if (n > 1 && n * len > best.n * best.len) best = { n, len };
+    }
+    out.push({ n: best.n, steps: blocks.slice(i, i + best.len) });
+    i += best.n * best.len;
+  }
+  return out;
+}
+
+const dur = (min) => {
+  const s = Math.max(5, Math.round(min * 60)); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60);
+  return `${h ? `${h}h` : ''}${m ? `${m}m` : ''}${s % 60 ? `${s % 60}s` : ''}`;
+};
+const step = (b) => {
+  const [lo, hi] = b.pct || _targets__WEBPACK_IMPORTED_MODULE_0__.ZONE_PCT[b.zone] || _targets__WEBPACK_IMPORTED_MODULE_0__.ZONE_PCT.Z2;
+  // Digits in a label would be read as a duration or a target.
+  const label = frLabel(b.label).replace(/[\d%′″]/g, '').replace(/\s+/g, ' ').trim();
+  return `- ${label ? `${label} ` : ''}${dur(Number(b.durationMin) || 0)} ${b.zone === 'Z7' ? Math.min(lo, 170) : lo === hi ? lo : `${lo}-${hi}`}%`;
+};
+
+function sessionText(blocks, notes = '') {
+  const body = groupSets(blocks.filter(b => Number(b.durationMin) > 0)).map(({ n, steps }) => (n > 1 ? `\n${n}x\n${steps.map(step).join('\n')}\n` : steps.map(step).join('\n'))).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim();
+  const intro = String(notes || '').split('\n').map(l => l.replace(/^[\s\-*•]+/, '').replace(/^(\d+)\s*x\b/i, '$1 ×').trim()).filter(Boolean).join('\n');
+  return [intro, body].filter(Boolean).join('\n\n');
+}
+
+
 /***/ })
 /******/ 	]);
 /************************************************************************/
@@ -1976,7 +2108,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   DEFAULT_CHECKIN: () => (/* binding */ DEFAULT_CHECKIN),
 /* harmony export */   LEVELS: () => (/* binding */ LEVELS),
 /* harmony export */   TYPE_LABELS: () => (/* binding */ TYPE_LABELS),
-/* harmony export */   ZONE_PCT: () => (/* binding */ ZONE_PCT),
+/* harmony export */   ZONE_PCT: () => (/* reexport safe */ _targets__WEBPACK_IMPORTED_MODULE_6__.ZONE_PCT),
 /* harmony export */   adaptStrength: () => (/* binding */ adaptStrength),
 /* harmony export */   adaptWorkout: () => (/* binding */ adaptWorkout),
 /* harmony export */   blocksFromText: () => (/* binding */ blocksFromText),
@@ -1992,14 +2124,19 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   fmtDur: () => (/* binding */ fmtDur),
 /* harmony export */   formStatus: () => (/* binding */ formStatus),
 /* harmony export */   groupBlocks: () => (/* binding */ groupBlocks),
+/* harmony export */   groupSets: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_7__.groupSets),
 /* harmony export */   isRace: () => (/* binding */ isRace),
 /* harmony export */   isRestDay: () => (/* binding */ isRestDay),
 /* harmony export */   localDayKey: () => (/* binding */ localDayKey),
 /* harmony export */   mean: () => (/* binding */ mean),
 /* harmony export */   mergeCalendar: () => (/* binding */ mergeCalendar),
 /* harmony export */   num: () => (/* reexport safe */ _number__WEBPACK_IMPORTED_MODULE_5__.num),
+/* harmony export */   restoreEvents: () => (/* binding */ restoreEvents),
 /* harmony export */   sessionMinutes: () => (/* binding */ sessionMinutes),
+/* harmony export */   sessionText: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_7__.sessionText),
 /* harmony export */   sessionType: () => (/* binding */ sessionType),
+/* harmony export */   watchWorkout: () => (/* binding */ watchWorkout),
+/* harmony export */   whyChanged: () => (/* binding */ whyChanged),
 /* harmony export */   withClaudeBlocks: () => (/* binding */ withClaudeBlocks)
 /* harmony export */ });
 /* harmony import */ var _workout_rules__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(1);
@@ -2008,6 +2145,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _rideFeedbackRules__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(5);
 /* harmony import */ var _coachEngine__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(6);
 /* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(7);
+/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(8);
+/* harmony import */ var _workoutText__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(9);
 /**
  * Today's decision, end to end — pure and deterministic, no React, no storage.
  * Used by the Today view and, bundled, by the server cron that refreshes the
@@ -2021,13 +2160,12 @@ __webpack_require__.r(__webpack_exports__);
 
 
 
-const ZONE_PCT = {
-  Z1: [45, 55], Z2: [56, 75], Z3: [76, 90],
-  Z4: [91, 105], Z5: [106, 120], Z6: [121, 150], Z7: [151, 200],
-};
+
+
+
 const TYPE_LABELS = {
   recovery: 'Récupération', endurance: 'Endurance', durability: 'Durabilité', tempo: 'Tempo', force: 'Force',
-  sweetspot: 'Sweet spot', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
+  sweetspot: 'Sous le seuil', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
   sprint: 'Sprint', race_sim: 'Simulation course', openers: 'Déblocage', rest: 'Repos', race: 'Course', test: 'Test FTP',
 };
 
@@ -2165,6 +2303,18 @@ function adaptStrength(kind, level, readinessLevel) {
   return (0,_data_strengthLibrary__WEBPACK_IMPORTED_MODULE_2__.strengthSession)(kind, level);
 }
 
+/** The last few minutes over the time available come off the easy parts, end first. */
+function cutEasy(blocks, max) {
+  let over = (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(blocks) - max;
+  const out = [...blocks];
+  for (let i = out.length - 1; i >= 0 && over > 0.01; i--) {
+    const b = out[i]; const d = Number(b.durationMin) || 0;
+    const cut = ['Z1', 'Z2'].includes(b.zone) && !isRest(b) ? Math.min(over, Math.max(0, d - 4)) : 0;
+    if (cut) { out[i] = { ...b, durationMin: Math.round((d - cut) * 100) / 100 }; over -= cut; }
+  }
+  return out;
+}
+
 /** Adapt the actual planned blocks to today's readiness + time available. */
 function adaptWorkout(base, level, availableMin, phase) {
   if (!base || level === 'rest') return null;
@@ -2194,6 +2344,7 @@ function adaptWorkout(base, level, availableMin, phase) {
   }
 
   if (availableMin && (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(blocks) > availableMin + 3) blocks = (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.shrinkToFit)(blocks, availableMin);
+  if (availableMin) blocks = cutEasy(blocks, availableMin);
 
   return { title, objective, trainingType: type, blocks, minutes: Math.round((0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(blocks)) };
 }
@@ -2285,24 +2436,52 @@ function blocksFromText(text) {
     const secs = [...m[2].matchAll(/(\d+)([hms])/g)].reduce((t, [, n, u]) => t + n * { h: 3600, m: 60, s: 1 }[u], 0);
     const pct = (Number(m[3]) + Number(m[4] || m[3])) / 2;
     const rest = set && set.steps.length > 0 && pct <= 75;
-    const step = { label: rest ? 'Récup' : m[1] || 'Bloc', durationMin: secs / 60, zone: zoneOf(pct) };
+    const step = { label: rest ? 'Récup' : m[1] || 'Bloc', durationMin: secs / 60, zone: zoneOf(pct), pct: [Number(m[3]), Number(m[4] || m[3])] };
     if (set) set.steps.push(step); else blocks.push(step);
   }
   close();
   return blocks;
 }
 
-/** Sessions saved by Claude keep their own blocks instead of a library session. */
+const HARDEST = ['Z7', 'Z6', 'Z5', 'Z4', 'Z3'];
+const TYPE_OF_ZONE = { Z7: 'sprint', Z6: 'anaerobic', Z5: 'vo2', Z4: 'threshold', Z3: 'tempo' };
+/** Type of a structured session from its steps: the hardest zone with enough time in it. */
+function typeFromBlocks(blocks) {
+  const time = (z) => blocks.filter(b => b.zone === z).reduce((s, b) => s + b.durationMin, 0);
+  const zone = HARDEST.find(z => time(z) >= { Z7: 1.5, Z6: 3, Z5: 6, Z4: 8, Z3: 15 }[z]);
+  if (zone) return TYPE_OF_ZONE[zone];
+  return time('Z1') >= 0.6 * (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(blocks) ? 'recovery' : 'endurance';
+}
+
+/** A session written as workout text keeps its own steps instead of a library session. */
 function withClaudeBlocks(e) {
-  if (!String(e?.uid || '').startsWith('coach-claude-') || isRace(e)) return e;
-  const type = (e.tags || []).map(t => /^coach:(\w+)$/.exec(t)?.[1]).find(Boolean);
+  if (isRace(e) || e?.workoutBlocks?.length) return e;
+  const blocks = blocksFromText(e?.description);
+  const type = e.trainingType || (e.tags || []).map(t => /^coach:(\w+)$/.exec(t)?.[1]).find(Boolean)
+    || (blocks.length ? typeFromBlocks(blocks) : /^repos\b/i.test(e.name || '') ? 'rest' : null);
+  if (!blocks.length && !type) return e;
   const notes = String(e.description || '').split(/\n\s*\n/)[0];
-  return { ...e, ...(type ? { trainingType: type } : {}), notes: /^(- |\d+x$)/.test(notes) ? '' : notes, workoutBlocks: blocksFromText(e.description) };
+  return { ...e, ...(type ? { trainingType: type } : {}), notes: /^(- |\d+x$)/.test(notes) ? '' : notes, ...(blocks.length ? { workoutBlocks: blocks } : {}) };
+}
+
+/**
+ * Sessions of ours that were shortened or eased for the watch get their original back, so the
+ * day is always computed from the plan. rows: [{ eventId, kind, type, base }] from the server.
+ */
+function restoreEvents(events = [], rows = []) {
+  const byId = new Map(rows.map(r => [String(r.eventId), r]));
+  return events.map(e => {
+    const r = byId.get(String(e.id));
+    if (!r) return e;
+    if (r.kind === 'auto') return { ...e, _auto: true };
+    return { ...e, _ours: true, ...(r.type ? { trainingType: r.type } : {}), ...(r.base ? { ...r.base, _sent: { name: e.name, description: e.description, moving_time: e.moving_time } } : {}) };
+  });
 }
 
 /** Local plan first, then Intervals.icu events not already copied locally; notes dropped. */
-function mergeCalendar(plannedEvents, events) {
-  events = events.map(withClaudeBlocks);
+function mergeCalendar(plannedEvents, events, { auto = false } = {}) {
+  // The session the server wrote for the watch is a result of the plan, never an input to it.
+  events = events.filter(e => auto || !e._auto).map(withClaudeBlocks);
   return [
     ...plannedEvents.map(e => ({ ...e, _local: true })),
     ...events.filter(e => !plannedEvents.some(p => dayOf(p) === dayOf(e) && (p.name || p.title) === e.name)),
@@ -2363,7 +2542,7 @@ function buildBaseSession({ cal, seasonState, progression, weaknesses, analysis,
 function computeDay({
   wellness = [], activities = [], athlete = null, events = [], plannedEvents = [], powerCurve = null,
   season, profileWeaknesses = [], checkin = DEFAULT_CHECKIN, today = localDayKey(), responder = null,
-  availability = {}, feedback = {},
+  availability = {}, feedback = {}, recentCurve = null,
 }) {
   const date = dateOf(today);
   // A cycle scheduled from the suggestion takes over on its start date.
@@ -2405,13 +2584,17 @@ function computeDay({
   };
   // checkin.minutes is the pre-availability way of saying "short on time today".
   const timeCap = [avail ? null : checkin.minutes, (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(avail?.minutes)].filter(Boolean);
+  const ftp = (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.icu_ftp) || (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.ftp) || null;
+  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_6__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_6__.recentEftp)(activities, today), recentCurve });
   const adapted = cal.race || base.rest ? null : adaptWorkout(base, readiness.level, timeCap.length ? Math.min(...timeCap) : null, seasonState.phase);
   const strengthKind = week.find(d => d.date === today)?.strength || null;
   const strength = cal.race ? null : adaptStrength(strengthKind, (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.strengthLevel)(seasonState), readiness.level);
   const cycle = (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.suggestCycle)({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
+  const own = (w) => (w?.blocks ? { ...w, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_7__.frTitle)(w.title), blocks: w.blocks.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_7__.frLabel)(b.label), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
-    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base, adapted, strength, cycle,
-    changes: diffWorkouts(base, adapted),
+    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets,
+    // Compared with the session as planned, before the time available shortened it.
+    changes: diffWorkouts(base.source === 'planned' && cal.planned?.workoutBlocks?.length ? { ...base, blocks: cal.planned.workoutBlocks } : base, adapted),
     form: formStatus(physio.tsb),
     level: LEVELS[readiness.level],
     phaseInfo: _periodization__WEBPACK_IMPORTED_MODULE_1__.PHASES[seasonState.phase],
@@ -2475,13 +2658,33 @@ function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = []
   });
 }
 
+/** One sentence when the plan for today was replaced by another session. */
+function whyChanged({ base }) {
+  if (base.source !== 'planned-matched' || !base.dataChanges?.length) return null;
+  return `À la place de « ${base.plannedName} » : ${base.dataChanges.map(c => c.text).join(', ')}.`;
+}
+
+/** Today's session as an Intervals.icu workout, or null on a rest or race day. */
+function watchWorkout(day) {
+  const { cal, base, adapted, readiness, targets } = day;
+  if (cal.race || base.rest || readiness.level === 'rest' || !adapted?.blocks?.length) return null;
+  const why = whyChanged(day);
+  const notes = [base.notes || adapted.objective, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
+  return {
+    name: adapted.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_7__.sessionText)(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
+    moving_time: Math.round((0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(adapted.blocks) * 60), tags: [`coach:${adapted.trainingType}`], trainingType: adapted.trainingType,
+  };
+}
+
 /** Compact JSON for the widgets (iOS Scriptable, GNOME extension). */
 function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
   const { cal, base, adapted, strength, readiness, analysis, week, physio, seasonState, form, level, phaseInfo, changes, cycle } = day;
-  const wattsFor = (zone) => {
-    const pct = ZONE_PCT[zone];
+  const wattsFor = (b) => {
+    const pct = b.pct || _targets__WEBPACK_IMPORTED_MODULE_6__.ZONE_PCT[b.zone];
     if (!ftp || !pct) return '';
-    return zone === 'Z7' ? ` >${Math.round(ftp * 1.5)}W` : ` ${Math.round(ftp * pct[0] / 100)}-${Math.round(ftp * pct[1] / 100)}W`;
+    if (b.zone === 'Z7') return ' à fond';
+    const [lo, hi] = pct.map(p => Math.round(ftp * p / 100));
+    return lo === hi ? ` ${lo} W` : ` ${lo}-${hi} W`;
   };
   let session = null;
   if (cal.race) session = { kind: 'race', title: cal.race.name || cal.race.title || 'Course' };
@@ -2494,9 +2697,9 @@ function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
       type: TYPE_LABELS[adapted.trainingType] || adapted.trainingType,
       minutes: adapted.minutes,
       tss: (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.estimateTss)(adapted.blocks),
-      lines: groupBlocks(adapted.blocks).filter(b => !/warm|cool|échauff|retour/i.test(b.label || '')).slice(0, 5).map(b => (b.reps
-        ? `${b.reps}×${fmtDur(b.durationMin)} ${b.zone}${wattsFor(b.zone)} / ${fmtDur(b.rest.durationMin)}`
-        : `${fmtDur(b.durationMin)} ${b.zone}${wattsFor(b.zone)} ${b.label}`)),
+      lines: (0,_workoutText__WEBPACK_IMPORTED_MODULE_7__.groupSets)(adapted.blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || '')).slice(0, 5).map(({ n, steps }) => (n > 1
+        ? `${n}×${steps.filter(b => !isRest(b)).map(b => `${fmtDur(b.durationMin)}${wattsFor(b)}`).join(' + ')}${steps.some(isRest) ? ` / ${fmtDur(steps.find(isRest).durationMin)} facile` : ''}`
+        : `${fmtDur(steps[0].durationMin)}${wattsFor(steps[0])} ${steps[0].label}`)),
       zones: adapted.blocks.map(b => [b.zone, Number(b.durationMin) || 0]),
       changes: [...(base.dataChanges || []).map(c => c.text), ...changes],
     };

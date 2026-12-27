@@ -23,7 +23,7 @@ export default function MyCalendar({ activities = [], hiddenRides = [], events =
   }, [activities, hiddenRides]);
   const plan = useMemo(() => {
     const m = new Map();
-    mergeCalendar(plannedEvents, events).forEach(e => { const k = dayOf(e); if (k) m.set(k, [...(m.get(k) || []), e]); });
+    mergeCalendar(plannedEvents, events, { auto: true }).map(e => (e._sent ? { ...e, ...e._sent, workoutBlocks: null } : e)).forEach(e => { const k = dayOf(e); if (k) m.set(k, [...(m.get(k) || []), e]); });
     return m;
   }, [events, plannedEvents]);
 

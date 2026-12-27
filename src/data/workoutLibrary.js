@@ -93,52 +93,52 @@ const SINGLES = [
     }),
     ride({
         id: 'rec-45', title: 'Recovery Spin 45′', trainingType: 'recovery', phases: ALL,
-        objective: 'Absorb load, flush fatigue', notes: 'Very easy, high cadence, no efforts.',
+        objective: 'Faire passer la fatigue', notes: 'Très facile, en tournant vite, sans effort.',
         blocks: [easy(40, 'Easy Spin'), cd(5)],
     }),
     ride({
         id: 'rec-mobility', title: 'Recovery Spin + Mobility', trainingType: 'recovery', phases: ALL,
-        objective: 'Absorb load and improve freshness', notes: 'Low-intensity neural reset and mobility block.',
+        objective: 'Digérer la charge et retrouver de la fraîcheur', notes: 'Très facile, puis quelques exercices de mobilité.',
         blocks: [easy(35, 'Easy Spin'), easy(20, 'Mobility')],
     }),
     ride({
         id: 'end-60', title: 'Endurance 1h', trainingType: 'endurance', phases: ALL,
-        objective: 'Aerobic maintenance', notes: 'Steady Z2, conversational.',
+        objective: 'Entretenir l’endurance', notes: 'Régulier, tu dois pouvoir parler.',
         blocks: [wu(10), z2(42), cd(8)],
     }),
     ride({
         id: 'end-90', title: 'Z2 Endurance Ride', trainingType: 'endurance', phases: ALL,
-        objective: 'Aerobic base and fat oxidation', notes: 'Long steady aerobic work with minimal drift.',
+        objective: 'Construire l’endurance', notes: 'Long et régulier, sans que le cœur s’emballe.',
         blocks: [wu(12), z2(70), { label: 'Cadence Skills', durationMin: 8, zone: 'Z3' }, cd(10)],
     }),
     ride({
         id: 'end-cadence', title: 'Endurance + Cadence Drills', trainingType: 'endurance', phases: ['transition', 'base'],
-        objective: 'Pedaling efficiency at high rpm', notes: 'Spin-ups to 110–120 rpm, stay smooth.',
+        objective: 'Pédaler mieux à haute cadence', notes: 'Monte à 110–120 tours par minute, sans rebondir sur la selle.',
         blocks: [wu(15), z2(20), ...reps(6, 1, 'Z3', 2, 'High cadence', 'Z2'), z2(20), cd(10)],
     }),
     ride({
         id: 'end-sprints', title: 'Endurance + Sprint Touches', trainingType: 'endurance', phases: ['base', 'build', 'peak', 'competition'],
-        objective: 'Aerobic base while keeping neuromuscular sharpness', notes: '6 × 8 s sprints spread through a Z2 ride.',
+        objective: 'Endurance en gardant de l’explosivité', notes: '6 sprints de 8 s répartis dans la sortie.',
         blocks: [wu(15), z2(15), ...reps(6, 0.13, 'Z7', 6, 'Sprint', 'Z2'), z2(15), cd(10)],
     }),
     ride({
         id: 'end-tempo-finish', title: 'Endurance + Tempo Finish', trainingType: 'endurance', phases: ['base', 'build'],
-        objective: 'Aerobic volume with a controlled finish', notes: 'Last 20′ in tempo, like riding home at the front of the group.',
+        objective: 'Du volume, avec une fin tenue', notes: 'Les 20 dernières minutes au tempo, comme si tu ramenais le groupe.',
         blocks: [wu(15), z2(80), { label: 'Tempo finish', durationMin: 20, zone: 'Z3' }, cd(10)],
     }),
     ride({
         id: 'openers-45', title: 'Race Openers', trainingType: 'openers', phases: ['peak', 'competition', 'taper'],
-        objective: 'Pre-race activation', notes: 'Day before a race. Open the engine, don’t dig a hole.',
+        objective: 'Réveiller les jambes avant la course', notes: 'La veille de la course : réveille, ne fatigue pas.',
         blocks: [wu(15), { label: 'Build', durationMin: 5, zone: 'Z3' }, ...reps(3, 1, 'Z5', 3, 'Opener'), ...reps(3, 0.17, 'Z7', 2, 'Sprint', 'Z2'), cd(8)],
     }),
     ride({
         id: 'openers-short', title: 'Short Openers 40′', trainingType: 'openers', phases: ['peak', 'competition', 'taper'],
-        objective: 'Pre-race activation, minimal cost', notes: '3 × 30 s at race pace, 2 standing sprints.',
+        objective: 'Réveiller les jambes sans fatiguer', notes: '3 fois 30 s à allure course, 2 sprints debout.',
         blocks: [wu(15), ...reps(3, 0.5, 'Z6', 3, 'Opener'), easy(3), ...reps(2, 0.13, 'Z7', 3, 'Sprint', 'Z2'), cd(8)],
     }),
     {
         id: 'race-a', title: 'A-Race Objective', type: 'Race', kind: 'race', trainingType: 'race', phases: ['competition', 'peak'],
-        objective: 'Season peak race', notes: 'Primary event objective. Protect taper and freshness.',
+        objective: 'Course objectif', notes: 'Ta course principale. Garde de la fraîcheur.',
         blocks: [
             { label: 'Pre-race Prep', durationMin: 20, zone: 'Z2' },
             { label: 'Openers', durationMin: 10, zone: 'Z4' },
@@ -147,7 +147,7 @@ const SINGLES = [
     },
     {
         id: 'run-long', title: 'Long Run Aerobic', type: 'Run', kind: 'training', trainingType: 'endurance', phases: ['transition', 'base'],
-        objective: 'Running aerobic durability', notes: 'Steady easy pace with cadence consistency.',
+        objective: 'Running aerobic durability', notes: 'Allure facile et régulière.',
         blocks: [
             { label: 'Warmup Jog', durationMin: 10, zone: 'Z1' },
             { label: 'Aerobic Run', durationMin: 70, zone: 'Z2' },
@@ -163,8 +163,8 @@ const FAMILIES = [
     // ── Long endurance: volume progression ──
     ...family({
         family: 'long-z2', familyLabel: 'Sortie longue Z2', trainingType: 'endurance', phases: ['base', 'build', 'competition'],
-        objective: 'Mitochondrial density, fat oxidation, durability',
-        notes: 'Fuel 60–90 g carbs/h — also trains the gut for racing.',
+        objective: 'Endurance de fond et résistance à la fatigue',
+        notes: 'Mange 60 à 90 g de glucides par heure, comme en course.',
     }, [
         { title: 'Long Z2 2h', blocks: [wu(15), z2(95), cd(10)] },
         { title: 'Long Z2 2h30', blocks: [wu(15), z2(125), cd(10)] },
@@ -176,8 +176,8 @@ const FAMILIES = [
     // ── Durability: quality AFTER long Z2 (Maunder et al. 2021) ──
     ...family({
         family: 'durability', familyLabel: 'Durabilité (efforts en fatigue)', trainingType: 'durability', phases: ['build', 'peak', 'competition'],
-        objective: 'Hold power late in a race, when others fade',
-        notes: 'Intervals come after long Z2 on purpose: races are decided when you are already tired. Fuel well from the start.',
+        objective: 'Tenir la puissance en fin de course',
+        notes: 'L’intensité vient après l’endurance, comme en course quand tu es déjà fatigué. Mange dès le départ.',
         ref: 'Maunder et al., Sports Med 2021 — “durability”',
     }, [
         { title: 'Durability 2h: 90′ Z2 + 3×8′ SS', blocks: [wu(15), z2(75), ...reps(3, 8, 'Z3', 4, 'Late SS'), cd(10)] },
@@ -189,8 +189,8 @@ const FAMILIES = [
     // ── Force: low cadence (winter) ──
     ...family({
         family: 'force', familyLabel: 'Force basse cadence', trainingType: 'force', phases: ['base'],
-        objective: 'Muscular strength on the bike',
-        notes: '50–60 rpm, seated, upper body quiet. Evidence is mixed vs gym work — stop if knees complain.',
+        objective: 'Force sur le vélo',
+        notes: '50 à 60 tours par minute, assis, le haut du corps calme. Arrête si les genoux font mal.',
     }, [
         { title: 'Force 4×5′ @55rpm', blocks: [wu(15), ...reps(4, 5, 'Z3', 4, 'Force 55rpm', 'Z2'), z2(15), cd(8)] },
         { title: 'Force 5×6′ @55rpm', blocks: [wu(15), ...reps(5, 6, 'Z3', 4, 'Force 55rpm', 'Z2'), z2(10), cd(8)] },
@@ -202,7 +202,7 @@ const FAMILIES = [
     // ── Tempo ──
     ...family({
         family: 'tempo', familyLabel: 'Tempo', trainingType: 'tempo', phases: ['base', 'build'],
-        objective: 'Muscular endurance, lactate clearance', notes: '80–88% FTP, steady, nose breathing possible at the start.',
+        objective: 'Endurance musculaire', notes: 'Régulier, tu respires encore par le nez au début.',
     }, [
         { title: 'Tempo 3×10′', blocks: [wu(15), ...reps(3, 10, 'Z3', 5, 'Tempo', 'Z2'), cd(10)] },
         { title: 'Tempo 3×15′', blocks: [wu(15), ...reps(3, 15, 'Z3', 5, 'Tempo', 'Z2'), cd(10)] },
@@ -214,7 +214,7 @@ const FAMILIES = [
     // ── Tempo with bursts (winter race-specificity) ──
     ...family({
         family: 'tempo-bursts', familyLabel: 'Tempo + relances', trainingType: 'tempo', phases: ['base', 'build'],
-        objective: 'Keep punch alive during base', notes: 'Tempo with a 10 s seated burst every 3′. Back to tempo immediately after.',
+        objective: 'Garder du punch en hiver', notes: 'Une relance assise de 10 s toutes les 3 minutes, puis retour direct au tempo.',
     }, [
         { title: 'Tempo Bursts 2×12′', blocks: [wu(15), ...sets(2, 4, 2.83, 'Z3', 0.17, 6, 'Tempo', 'Z7'), cd(10)] },
         { title: 'Tempo Bursts 2×18′', blocks: [wu(15), ...sets(2, 6, 2.83, 'Z3', 0.17, 6, 'Tempo', 'Z7'), cd(10)] },
@@ -224,7 +224,7 @@ const FAMILIES = [
     // ── Sweet spot ──
     ...family({
         family: 'sweetspot', familyLabel: 'Sweet spot', trainingType: 'sweetspot', phases: ['base', 'build'],
-        objective: 'High aerobic load with manageable cost', notes: '88–93% FTP.',
+        objective: 'Beaucoup de travail utile pour une fatigue raisonnable', notes: 'Juste sous le seuil.',
     }, [
         { title: 'Sweet Spot 3×10', blocks: [wu(15), ...reps(3, 10, 'Z3', 5, 'SS'), cd(10)] },
         { title: 'Sweet Spot 3×12', blocks: [wu(12), ...reps(3, 12, 'Z3', 5, 'SS'), cd(8)] },
@@ -237,7 +237,7 @@ const FAMILIES = [
     // ── Classic threshold ──
     ...family({
         family: 'threshold', familyLabel: 'Seuil classique', trainingType: 'threshold', phases: ['build', 'peak'],
-        objective: 'Raise FTP and time-to-exhaustion at FTP', notes: '95–100% FTP, even pacing.',
+        objective: 'Monter le seuil et le tenir plus longtemps', notes: 'Au seuil, à puissance égale.',
     }, [
         { title: 'Threshold 4×8', blocks: [wu(15), ...reps(4, 8, 'Z4', 4, 'Threshold'), cd(10)] },
         { title: 'Threshold 3×12', blocks: [wu(15), ...reps(3, 12, 'Z4', 5, 'Threshold'), cd(10)] },
@@ -250,8 +250,8 @@ const FAMILIES = [
     // ── Norwegian-style controlled threshold ──
     ...family({
         family: 'norwegian', familyLabel: 'Seuil “norvégien” contrôlé', trainingType: 'threshold', phases: ['base', 'build', 'competition'],
-        objective: 'Lots of time just under threshold at low cost',
-        notes: '90–95% FTP only — never over. Short 1–2′ rests. Should feel “controlled hard”. If you have a lactate meter: ~2–3.5 mmol.',
+        objective: 'Beaucoup de temps juste sous le seuil, sans se cramer',
+        notes: 'Jamais au-dessus du seuil. Dur mais maîtrisé, avec des pauses courtes.',
         ref: 'Méthode norvégienne (Bakken / Ingebrigtsen) — pratique d’entraîneurs, adaptée au vélo',
     }, [
         { title: 'Norwegian 5×6′ / 1′', blocks: [wu(20), ...reps(5, 6, 'Z4', 1, 'Sub-threshold'), cd(10)] },
@@ -263,7 +263,7 @@ const FAMILIES = [
     // ── Over-unders ──
     ...family({
         family: 'over-under', familyLabel: 'Over-unders', trainingType: 'threshold', phases: ['build', 'peak', 'competition'],
-        objective: 'Clear lactate while still riding hard — like surges in a break',
+        objective: 'Encaisser les relances en restant fort',
         notes: 'Under 95% FTP / over 110–115% FTP.',
     }, [
         { title: 'Over-Unders 3×6′ (2/1)', blocks: [wu(15), ...overUnder(3, 2, 2, 1, 5), cd(10)] },
@@ -275,7 +275,7 @@ const FAMILIES = [
     // ── VO2 long intervals ──
     ...family({
         family: 'vo2-long', familyLabel: 'VO2 intervalles longs', trainingType: 'vo2', phases: ['build', 'peak'],
-        objective: 'Raise aerobic ceiling', notes: '106–120% FTP, equal recovery. Last rep should be as good as the first.',
+        objective: 'Relever ton plafond aérobie', notes: 'La dernière répétition doit être aussi bonne que la première.',
     }, [
         { title: 'VO2 4×4′', blocks: [wu(15), ...reps(4, 4, 'Z5', 4, 'VO2'), cd(10)] },
         { title: 'VO2 5×4′', blocks: [wu(15), ...reps(5, 4, 'Z5', 4, 'VO2'), cd(10)] },
@@ -286,7 +286,7 @@ const FAMILIES = [
     // ── Rønnestad 30/15 ──
     ...family({
         family: 'ronnestad', familyLabel: 'Rønnestad 30/15', trainingType: 'vo2', phases: ['build', 'peak', 'competition'],
-        objective: 'Maximum time near VO2max', notes: '30 s hard (~120% FTP) / 15 s easy. Sets of ~10′, 3′ between sets.',
+        objective: 'Passer le plus de temps possible près de ton maximum', notes: '30 s fort, 15 s facile. 3 minutes faciles entre les séries.',
         ref: 'Rønnestad et al., Scand J Med Sci Sports 2015 — short vs long intervals',
     }, [
         { title: 'Rønnestad 30/15 2×10', blocks: [wu(20), ...sets(2, 10, 0.5, 'Z5', 0.25, 3, '30/15'), cd(10)] },
@@ -297,7 +297,7 @@ const FAMILIES = [
     // ── 40/20 ──
     ...family({
         family: 'vo2-4020', familyLabel: 'VO2 40/20', trainingType: 'vo2', phases: ['peak', 'competition'],
-        objective: 'Race-like VO2 with incomplete recovery', notes: '40 s hard / 20 s easy.',
+        objective: 'Efforts de course, récupération incomplète', notes: '40 s fort, 20 s facile.',
     }, [
         { title: 'VO2 40/20 2×8', blocks: [wu(15), ...sets(2, 8, 0.67, 'Z5', 0.33, 5, '40/20'), cd(10)] },
         { title: 'VO2 40/20 3×8', blocks: [wu(15), ...sets(3, 8, 0.67, 'Z5', 0.33, 5, '40/20'), cd(10)] },
@@ -307,8 +307,8 @@ const FAMILIES = [
     // ── Fast-start VO2 (varied intensity inside the rep) ──
     ...family({
         family: 'vo2-faststart', familyLabel: 'VO2 départ rapide', trainingType: 'vo2', phases: ['build', 'peak', 'competition'],
-        objective: 'Reach VO2 faster in each rep → more time near max',
-        notes: 'Start each rep hard (~130% FTP) then settle at 105–110%. Feels like closing a gap then holding the wheel.',
+        objective: 'Monter vite à ton maximum, puis y rester',
+        notes: 'Pars fort puis stabilise, comme pour boucher un trou et tenir la roue.',
         ref: 'Bossi et al., IJSPP 2020 — power variation within work intervals',
     }, [
         { title: 'Fast-Start VO2 4×4′', blocks: [wu(15), ...combo(4, { label: 'fast start', min: 1, zone: 'Z6' }, { label: 'hold', min: 3, zone: 'Z5' }, 4, 'VO2'), cd(10)] },
@@ -319,7 +319,7 @@ const FAMILIES = [
     // ── Anaerobic capacity ──
     ...family({
         family: 'anaerobic', familyLabel: 'Capacité anaérobie', trainingType: 'anaerobic', phases: ['peak', 'competition'],
-        objective: 'Glycolytic power and buffering for 30 s–2′ efforts', notes: '130–150% FTP, long easy recoveries.',
+        objective: 'Tenir les efforts de 30 s à 2 minutes', notes: 'Très fort, avec de longues récupérations faciles.',
     }, [
         { title: 'Anaerobic 6×45s', blocks: [wu(20), ...reps(6, 0.75, 'Z6', 4, 'Anaerobic'), cd(10)] },
         { title: 'Anaerobic 6×1′', blocks: [wu(20), ...reps(6, 1, 'Z6', 4, 'Anaerobic'), cd(10)] },
@@ -330,7 +330,7 @@ const FAMILIES = [
     // ── Microbursts 15/15 ──
     ...family({
         family: 'microbursts', familyLabel: 'Microbursts 15/15', trainingType: 'anaerobic', phases: ['build', 'peak', 'competition'],
-        objective: 'Repeated short surges — crits and small-group racing', notes: '15 s ~150% FTP / 15 s ~50%. Seated, high cadence.',
+        objective: 'Enchaîner les relances courtes', notes: '15 s très fort, 15 s facile. Assis, en tournant vite.',
     }, [
         { title: 'Microbursts 2×8′', blocks: [wu(15), ...sets(2, 16, 0.25, 'Z6', 0.25, 5, '15/15'), cd(10)] },
         { title: 'Microbursts 3×8′', blocks: [wu(15), ...sets(3, 16, 0.25, 'Z6', 0.25, 5, '15/15'), cd(10)] },
@@ -340,7 +340,7 @@ const FAMILIES = [
     // ── Sprint Pmax ──
     ...family({
         family: 'sprint-pmax', familyLabel: 'Sprint Pmax', trainingType: 'sprint', phases: ['base', 'build', 'peak', 'competition'],
-        objective: 'Peak power, PCr system', notes: 'Max from rolling start, 100–120 rpm. Full recovery — quality over fatigue.',
+        objective: 'Puissance maximale', notes: 'À fond, départ lancé. Récupère complètement entre chaque.',
         ref: 'Haugen et al., SJMSS 2019 — sprint development',
     }, [
         { title: 'Sprint Pmax 6×8s', blocks: [wu(20), ...reps(6, 0.13, 'Z7', 4, 'Sprint', 'Z2'), z2(10), cd(10)] },
@@ -352,8 +352,8 @@ const FAMILIES = [
     // ── Standing starts (torque) ──
     ...family({
         family: 'standing-starts', familyLabel: 'Départs arrêtés (couple)', trainingType: 'sprint', phases: ['base', 'build'],
-        objective: 'Force production at low speed — relaunches out of corners',
-        notes: 'From ~15 km/h in a big gear (53×15), 10–12 s all-out standing. Full recovery.',
+        objective: 'Relancer fort à la sortie des virages',
+        notes: 'Depuis 15 km/h sur un gros braquet, 10 à 12 s à fond, debout. Récupère complètement.',
     }, [
         { title: 'Standing Starts 6×10s', blocks: [wu(20), ...reps(6, 0.17, 'Z7', 4, 'Standing start', 'Z2'), z2(10), cd(10)] },
         { title: 'Standing Starts 8×12s', blocks: [wu(20), ...reps(8, 0.2, 'Z7', 4, 'Standing start', 'Z2'), cd(10)] },
@@ -363,7 +363,7 @@ const FAMILIES = [
     // ── Repeated sprint ability ──
     ...family({
         family: 'rsa', familyLabel: 'Sprints répétés (RSA)', trainingType: 'sprint', phases: ['peak', 'competition'],
-        objective: 'Sprint again and again with incomplete recovery', notes: '10 s max / 20 s easy, 3′ between sets.',
+        objective: 'Répéter les sprints sans récupérer complètement', notes: '10 s à fond, 20 s facile. 3 minutes entre les séries.',
     }, [
         { title: 'RSA 2×(5×10s/20s)', blocks: [wu(20), ...sets(2, 5, 0.17, 'Z7', 0.33, 3, 'RSA'), z2(15), cd(10)] },
         { title: 'RSA 3×(5×10s/20s)', blocks: [wu(20), ...sets(3, 5, 0.17, 'Z7', 0.33, 3, 'RSA'), z2(10), cd(10)] },
@@ -374,7 +374,7 @@ const FAMILIES = [
     // ── Race simulation: surge every ~2′ ──
     ...family({
         family: 'race-sim', familyLabel: 'Simulation course (relances)', trainingType: 'race_sim', phases: ['peak', 'competition'],
-        objective: 'Survive a surge every 2′, then ride threshold', notes: '15 s max / 1′45 Z2, then threshold — like a hard circuit race.',
+        objective: 'Encaisser une attaque toutes les 2 minutes, puis rouler au seuil', notes: '15 s à fond, 1 min 45 en endurance, puis au seuil : comme en course.',
     }, [
         { title: 'Race Sim 8×15s + 1×10′', blocks: [wu(20), ...reps(8, 0.25, 'Z7', 1.75, 'Surge', 'Z2'), easy(6), { label: 'Threshold', durationMin: 10, zone: 'Z4' }, cd(10)] },
         { title: 'Race Sim 10×15s + 2×10′', blocks: [wu(20), ...reps(10, 0.25, 'Z7', 1.75, 'Surge', 'Z2'), easy(6), ...reps(2, 10, 'Z4', 5, 'Threshold'), cd(10)] },
@@ -384,7 +384,7 @@ const FAMILIES = [
     // ── Attack + breakaway ──
     ...family({
         family: 'breakaway', familyLabel: 'Attaque + échappée', trainingType: 'race_sim', phases: ['build', 'peak', 'competition'],
-        objective: 'Go clear, then hold threshold', notes: '1′ attack (~130% FTP) straight into threshold, no pause.',
+        objective: 'Sortir du groupe, puis tenir au seuil', notes: 'Une minute d’attaque, puis directement au seuil.',
     }, [
         { title: 'Breakaway 3×(1′ + 6′)', blocks: [wu(20), ...combo(3, { label: 'attack', min: 1, zone: 'Z6' }, { label: 'hold', min: 6, zone: 'Z4' }, 5, 'Break'), cd(10)] },
         { title: 'Breakaway 3×(1′ + 8′)', blocks: [wu(20), ...combo(3, { label: 'attack', min: 1, zone: 'Z6' }, { label: 'hold', min: 8, zone: 'Z4' }, 5, 'Break'), cd(10)] },

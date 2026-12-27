@@ -7,21 +7,25 @@
 
 import { backendService } from './backend-api';
 
-const LAST_KEY = 'coach_widget_last';
+const LAST_KEY = 'coach_widget_last_v2';
+const WATCH_KEY = 'coach_watch_last';
 
 export async function pushWidgetSnapshot(snapshot, context = null) {
-  if (!backendService.isAuthenticated()) return;
+  if (!backendService.isAuthenticated()) return null;
   // generatedAt changes every time — compare the rest to skip identical pushes.
   const { generatedAt, ...rest } = snapshot;
   const sig = JSON.stringify([rest, context]);
   try {
-    if (localStorage.getItem(LAST_KEY) === sig) return;
+    if (localStorage.getItem(LAST_KEY) === sig) return JSON.parse(localStorage.getItem(WATCH_KEY) || 'null');
   } catch { /* storage unavailable */ }
   try {
-    await backendService.saveWidgetSnapshot(snapshot, context);
-    try { localStorage.setItem(LAST_KEY, sig); } catch { /* ignore */ }
+    const { watch = null } = await backendService.saveWidgetSnapshot(snapshot, context) || {};
+    // A failed send is tried again the next time the app opens.
+    try { if (watch?.status !== 'error') localStorage.setItem(LAST_KEY, sig); localStorage.setItem(WATCH_KEY, JSON.stringify(watch)); } catch { /* ignore */ }
+    return watch;
   } catch (err) {
     console.warn('[widget] snapshot push failed:', err.message);
+    return { status: 'error' };
   }
 }
 

@@ -13,14 +13,13 @@ import { strengthSession } from '../data/strengthLibrary';
 import { levelShifts, feedbackReadiness } from './rideFeedbackRules';
 import { analyzeTraining, decideSession, dataWeaknesses, estimateTss, suggestCycle } from './coachEngine';
 import { num } from './number';
+import { ZONE_PCT, personalTargets, recentEftp } from './targets';
+import { groupSets, sessionText, frLabel, frTitle } from './workoutText';
 
-export const ZONE_PCT = {
-  Z1: [45, 55], Z2: [56, 75], Z3: [76, 90],
-  Z4: [91, 105], Z5: [106, 120], Z6: [121, 150], Z7: [151, 200],
-};
+export { ZONE_PCT, groupSets, sessionText };
 export const TYPE_LABELS = {
   recovery: 'Récupération', endurance: 'Endurance', durability: 'Durabilité', tempo: 'Tempo', force: 'Force',
-  sweetspot: 'Sweet spot', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
+  sweetspot: 'Sous le seuil', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
   sprint: 'Sprint', race_sim: 'Simulation course', openers: 'Déblocage', rest: 'Repos', race: 'Course', test: 'Test FTP',
 };
 
@@ -158,6 +157,18 @@ export function adaptStrength(kind, level, readinessLevel) {
   return strengthSession(kind, level);
 }
 
+/** The last few minutes over the time available come off the easy parts, end first. */
+function cutEasy(blocks, max) {
+  let over = blocksMinutes(blocks) - max;
+  const out = [...blocks];
+  for (let i = out.length - 1; i >= 0 && over > 0.01; i--) {
+    const b = out[i]; const d = Number(b.durationMin) || 0;
+    const cut = ['Z1', 'Z2'].includes(b.zone) && !isRest(b) ? Math.min(over, Math.max(0, d - 4)) : 0;
+    if (cut) { out[i] = { ...b, durationMin: Math.round((d - cut) * 100) / 100 }; over -= cut; }
+  }
+  return out;
+}
+
 /** Adapt the actual planned blocks to today's readiness + time available. */
 export function adaptWorkout(base, level, availableMin, phase) {
   if (!base || level === 'rest') return null;
@@ -187,6 +198,7 @@ export function adaptWorkout(base, level, availableMin, phase) {
   }
 
   if (availableMin && blocksMinutes(blocks) > availableMin + 3) blocks = shrinkToFit(blocks, availableMin);
+  if (availableMin) blocks = cutEasy(blocks, availableMin);
 
   return { title, objective, trainingType: type, blocks, minutes: Math.round(blocksMinutes(blocks)) };
 }
@@ -278,24 +290,52 @@ export function blocksFromText(text) {
     const secs = [...m[2].matchAll(/(\d+)([hms])/g)].reduce((t, [, n, u]) => t + n * { h: 3600, m: 60, s: 1 }[u], 0);
     const pct = (Number(m[3]) + Number(m[4] || m[3])) / 2;
     const rest = set && set.steps.length > 0 && pct <= 75;
-    const step = { label: rest ? 'Récup' : m[1] || 'Bloc', durationMin: secs / 60, zone: zoneOf(pct) };
+    const step = { label: rest ? 'Récup' : m[1] || 'Bloc', durationMin: secs / 60, zone: zoneOf(pct), pct: [Number(m[3]), Number(m[4] || m[3])] };
     if (set) set.steps.push(step); else blocks.push(step);
   }
   close();
   return blocks;
 }
 
-/** Sessions saved by Claude keep their own blocks instead of a library session. */
+const HARDEST = ['Z7', 'Z6', 'Z5', 'Z4', 'Z3'];
+const TYPE_OF_ZONE = { Z7: 'sprint', Z6: 'anaerobic', Z5: 'vo2', Z4: 'threshold', Z3: 'tempo' };
+/** Type of a structured session from its steps: the hardest zone with enough time in it. */
+function typeFromBlocks(blocks) {
+  const time = (z) => blocks.filter(b => b.zone === z).reduce((s, b) => s + b.durationMin, 0);
+  const zone = HARDEST.find(z => time(z) >= { Z7: 1.5, Z6: 3, Z5: 6, Z4: 8, Z3: 15 }[z]);
+  if (zone) return TYPE_OF_ZONE[zone];
+  return time('Z1') >= 0.6 * blocksMinutes(blocks) ? 'recovery' : 'endurance';
+}
+
+/** A session written as workout text keeps its own steps instead of a library session. */
 export function withClaudeBlocks(e) {
-  if (!String(e?.uid || '').startsWith('coach-claude-') || isRace(e)) return e;
-  const type = (e.tags || []).map(t => /^coach:(\w+)$/.exec(t)?.[1]).find(Boolean);
+  if (isRace(e) || e?.workoutBlocks?.length) return e;
+  const blocks = blocksFromText(e?.description);
+  const type = e.trainingType || (e.tags || []).map(t => /^coach:(\w+)$/.exec(t)?.[1]).find(Boolean)
+    || (blocks.length ? typeFromBlocks(blocks) : /^repos\b/i.test(e.name || '') ? 'rest' : null);
+  if (!blocks.length && !type) return e;
   const notes = String(e.description || '').split(/\n\s*\n/)[0];
-  return { ...e, ...(type ? { trainingType: type } : {}), notes: /^(- |\d+x$)/.test(notes) ? '' : notes, workoutBlocks: blocksFromText(e.description) };
+  return { ...e, ...(type ? { trainingType: type } : {}), notes: /^(- |\d+x$)/.test(notes) ? '' : notes, ...(blocks.length ? { workoutBlocks: blocks } : {}) };
+}
+
+/**
+ * Sessions of ours that were shortened or eased for the watch get their original back, so the
+ * day is always computed from the plan. rows: [{ eventId, kind, type, base }] from the server.
+ */
+export function restoreEvents(events = [], rows = []) {
+  const byId = new Map(rows.map(r => [String(r.eventId), r]));
+  return events.map(e => {
+    const r = byId.get(String(e.id));
+    if (!r) return e;
+    if (r.kind === 'auto') return { ...e, _auto: true };
+    return { ...e, _ours: true, ...(r.type ? { trainingType: r.type } : {}), ...(r.base ? { ...r.base, _sent: { name: e.name, description: e.description, moving_time: e.moving_time } } : {}) };
+  });
 }
 
 /** Local plan first, then Intervals.icu events not already copied locally; notes dropped. */
-export function mergeCalendar(plannedEvents, events) {
-  events = events.map(withClaudeBlocks);
+export function mergeCalendar(plannedEvents, events, { auto = false } = {}) {
+  // The session the server wrote for the watch is a result of the plan, never an input to it.
+  events = events.filter(e => auto || !e._auto).map(withClaudeBlocks);
   return [
     ...plannedEvents.map(e => ({ ...e, _local: true })),
     ...events.filter(e => !plannedEvents.some(p => dayOf(p) === dayOf(e) && (p.name || p.title) === e.name)),
@@ -356,7 +396,7 @@ export function buildBaseSession({ cal, seasonState, progression, weaknesses, an
 export function computeDay({
   wellness = [], activities = [], athlete = null, events = [], plannedEvents = [], powerCurve = null,
   season, profileWeaknesses = [], checkin = DEFAULT_CHECKIN, today = localDayKey(), responder = null,
-  availability = {}, feedback = {},
+  availability = {}, feedback = {}, recentCurve = null,
 }) {
   const date = dateOf(today);
   // A cycle scheduled from the suggestion takes over on its start date.
@@ -398,13 +438,17 @@ export function computeDay({
   };
   // checkin.minutes is the pre-availability way of saying "short on time today".
   const timeCap = [avail ? null : checkin.minutes, num(avail?.minutes)].filter(Boolean);
+  const ftp = num(athlete?.icu_ftp) || num(athlete?.ftp) || null;
+  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve });
   const adapted = cal.race || base.rest ? null : adaptWorkout(base, readiness.level, timeCap.length ? Math.min(...timeCap) : null, seasonState.phase);
   const strengthKind = week.find(d => d.date === today)?.strength || null;
   const strength = cal.race ? null : adaptStrength(strengthKind, strengthLevel(seasonState), readiness.level);
   const cycle = suggestCycle({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
+  const own = (w) => (w?.blocks ? { ...w, title: frTitle(w.title), blocks: w.blocks.map(b => ({ ...b, label: frLabel(b.label), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
-    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base, adapted, strength, cycle,
-    changes: diffWorkouts(base, adapted),
+    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets,
+    // Compared with the session as planned, before the time available shortened it.
+    changes: diffWorkouts(base.source === 'planned' && cal.planned?.workoutBlocks?.length ? { ...base, blocks: cal.planned.workoutBlocks } : base, adapted),
     form: formStatus(physio.tsb),
     level: LEVELS[readiness.level],
     phaseInfo: PHASES[seasonState.phase],
@@ -468,13 +512,33 @@ export function buildOutlook({ season, plannedEvents = [], events = [], weakness
   });
 }
 
+/** One sentence when the plan for today was replaced by another session. */
+export function whyChanged({ base }) {
+  if (base.source !== 'planned-matched' || !base.dataChanges?.length) return null;
+  return `À la place de « ${base.plannedName} » : ${base.dataChanges.map(c => c.text).join(', ')}.`;
+}
+
+/** Today's session as an Intervals.icu workout, or null on a rest or race day. */
+export function watchWorkout(day) {
+  const { cal, base, adapted, readiness, targets } = day;
+  if (cal.race || base.rest || readiness.level === 'rest' || !adapted?.blocks?.length) return null;
+  const why = whyChanged(day);
+  const notes = [base.notes || adapted.objective, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
+  return {
+    name: adapted.title, description: sessionText(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
+    moving_time: Math.round(blocksMinutes(adapted.blocks) * 60), tags: [`coach:${adapted.trainingType}`], trainingType: adapted.trainingType,
+  };
+}
+
 /** Compact JSON for the widgets (iOS Scriptable, GNOME extension). */
 export function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
   const { cal, base, adapted, strength, readiness, analysis, week, physio, seasonState, form, level, phaseInfo, changes, cycle } = day;
-  const wattsFor = (zone) => {
-    const pct = ZONE_PCT[zone];
+  const wattsFor = (b) => {
+    const pct = b.pct || ZONE_PCT[b.zone];
     if (!ftp || !pct) return '';
-    return zone === 'Z7' ? ` >${Math.round(ftp * 1.5)}W` : ` ${Math.round(ftp * pct[0] / 100)}-${Math.round(ftp * pct[1] / 100)}W`;
+    if (b.zone === 'Z7') return ' à fond';
+    const [lo, hi] = pct.map(p => Math.round(ftp * p / 100));
+    return lo === hi ? ` ${lo} W` : ` ${lo}-${hi} W`;
   };
   let session = null;
   if (cal.race) session = { kind: 'race', title: cal.race.name || cal.race.title || 'Course' };
@@ -487,9 +551,9 @@ export function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
       type: TYPE_LABELS[adapted.trainingType] || adapted.trainingType,
       minutes: adapted.minutes,
       tss: estimateTss(adapted.blocks),
-      lines: groupBlocks(adapted.blocks).filter(b => !/warm|cool|échauff|retour/i.test(b.label || '')).slice(0, 5).map(b => (b.reps
-        ? `${b.reps}×${fmtDur(b.durationMin)} ${b.zone}${wattsFor(b.zone)} / ${fmtDur(b.rest.durationMin)}`
-        : `${fmtDur(b.durationMin)} ${b.zone}${wattsFor(b.zone)} ${b.label}`)),
+      lines: groupSets(adapted.blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || '')).slice(0, 5).map(({ n, steps }) => (n > 1
+        ? `${n}×${steps.filter(b => !isRest(b)).map(b => `${fmtDur(b.durationMin)}${wattsFor(b)}`).join(' + ')}${steps.some(isRest) ? ` / ${fmtDur(steps.find(isRest).durationMin)} facile` : ''}`
+        : `${fmtDur(steps[0].durationMin)}${wattsFor(steps[0])} ${steps[0].label}`)),
       zones: adapted.blocks.map(b => [b.zone, Number(b.durationMin) || 0]),
       changes: [...(base.dataChanges || []).map(c => c.text), ...changes],
     };

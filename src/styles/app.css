@@ -3444,3 +3444,25 @@ details.today-plan-edit[open] > summary { margin-bottom: 8px; }
 .tabbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .mycal-head h1 { font-size: 24px; }
 .mytrain-table th { white-space: nowrap; }
+
+/* ═══ Time today, steps, watch ═══ */
+.today-time { display: flex; align-items: center; gap: 10px; margin: 2px 0 14px; }
+.today-time > span { font-weight: 600; font-size: 14px; color: var(--text-1); }
+.today-time-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px -14px -3px 0; }
+.today-time-chips::-webkit-scrollbar { display: none; }
+.today-time-chips button { flex: none; min-height: 38px; padding: 0 13px; border-radius: 19px; border: 1.5px solid var(--border-accent); background: var(--bg-1); color: var(--text-0); font: 600 14px var(--font-sans); cursor: pointer; }
+.today-time-chips button.on { background: var(--pine); border-color: var(--pine); color: var(--bg-1); }
+.today-time-chips button:focus-visible, .today-weektime select:focus-visible { outline: 2.5px solid var(--sun); outline-offset: 1px; }
+.today-blocks li.is-set { display: block; }
+.today-blocks li .today-step { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.today-blocks li.is-set .today-step { padding: 3px 0; }
+.today-set { display: block; font: 700 15px var(--font-display); color: var(--text-0); margin-bottom: 2px; }
+.today-step .today-block-label { flex: 1; } .today-step .today-block-meta b { color: var(--text-0); }
+.today-watch { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--bg-3); font-size: 14px; line-height: 1.4; font-weight: 600; color: var(--text-0); }
+.today-watch.is-error, .today-watch.is-off { background: var(--bg-2); border: 1.5px solid var(--accent-orange); }
+.today-weektime { display: grid; gap: 8px; }
+.today-weektime label { display: flex; align-items: center; justify-content: space-between; font-size: 15px; color: var(--text-0); }
+.today-weektime select { min-height: 40px; border-radius: 10px; border: 1.5px solid var(--border-accent); background: var(--bg-1); color: var(--text-0); font: 500 15px var(--font-sans); padding: 0 10px; }
+.today-weektime label > span { flex: 1; }
+.today-weektime label select { flex: none; width: 150px; }
+.today-watch + .today-actions { margin-top: 12px; }

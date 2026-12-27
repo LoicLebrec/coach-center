@@ -19,6 +19,7 @@ import WeeklyLoad from './components/WeeklyLoad';
 import CoachChat from './components/CoachChat';
 import AthleteProfile from './components/AthleteProfile';
 import Calendar from './components/Calendar';
+import { restoreEvents } from './services/dailyPlan';
 import MyCalendar from './components/MyCalendar';
 import MyTraining from './components/MyTraining';
 import WorkoutBuilder from './components/WorkoutBuilder';
@@ -209,6 +210,7 @@ export default function App() {
   const [wellness, setWellness] = useState([]);
   const [activities, setActivities] = useState([]);
   const [hiddenRides, setHiddenRides] = useState([]); // synced through Strava: Intervals.icu gives the date only
+  const [recentCurve, setRecentCurve] = useState(null);
   const [rideId, setRideId] = useState(null);
   const [athlete, setAthlete] = useState(null);
   // FTP set in the app (accepted estimate or test result) beats the synced one.
@@ -477,13 +479,16 @@ export default function App() {
 
       // Fetch from Intervals.icu if configured
       if (hasIcu) {
-        const [wellnessData, activitiesData, athleteData, eventsData, powerCurveData] = await Promise.allSettled([
+        const [wellnessData, activitiesData, athleteData, eventsData, powerCurveData, recentCurveData, coachEventsData] = await Promise.allSettled([
           intervalsService.getWellness(oldest, newest),
           intervalsService.getActivities(oldest, newest),
           intervalsService.getAthlete(),
           intervalsService.getEvents(oldest, new Date(now.getTime() + 200 * 86400000).toISOString().split('T')[0]),
           intervalsService.getPowerCurve('Ride'),
+          intervalsService.getPowerCurves(['42d']),
+          backendService.isAuthenticated() ? backendService.getCoachEvents() : [],
         ]);
+        if (recentCurveData.status === 'fulfilled') setRecentCurve(recentCurveData.value || null);
         icuWellness = wellnessData.status === 'fulfilled' ? (wellnessData.value || []) : [];
         icuActivities = activitiesData.status === 'fulfilled' ? (activitiesData.value || []) : [];
         // Intervals.icu lists Strava-synced rides as empty stubs ("not available via the API"):
@@ -491,7 +496,7 @@ export default function App() {
         setHiddenRides(icuActivities.filter(a => a.source === 'STRAVA' && !a.type && a.start_date_local));
         icuActivities = icuActivities.filter(a => !(a.source === 'STRAVA' && !a.type));
         icuAthlete = athleteData.status === 'fulfilled' ? normalizeAthleteProfile(athleteData.value || null) : null;
-        icuEvents = eventsData.status === 'fulfilled' ? (eventsData.value || []) : [];
+        icuEvents = restoreEvents(eventsData.status === 'fulfilled' ? (eventsData.value || []) : [], coachEventsData.status === 'fulfilled' ? coachEventsData.value : []);
         icuPowerCurve = powerCurveData.status === 'fulfilled' ? (powerCurveData.value || null) : null;
       }
 
@@ -936,7 +941,9 @@ export default function App() {
             events={events}
             plannedEvents={plannedEvents}
             powerCurve={powerCurve}
+            recentCurve={recentCurve}
             loading={loading}
+            onOpenSettings={() => setView(VIEWS.SETTINGS)}
             onUpdateFtp={handleUpdateFtp}
             onAddPlannedEvent={handleAddPlannedEvent}
             onRemovePlannedEvent={handleRemovePlannedEvent}

@@ -6,7 +6,8 @@
 const axios = require('axios');
 const { get, run, all } = require('./db');
 const { decrypt } = require('./crypto');
-const { computeDay, buildSnapshot } = require('../_lib/daily-plan');
+const { computeDay, buildSnapshot, restoreEvents } = require('../_lib/daily-plan');
+const { coachEvents, syncToday } = require('./watch');
 
 const ICU = 'https://intervals.icu/api/v1';
 
@@ -34,12 +35,13 @@ async function fetchIntervals(athleteId, apiKey, today) {
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   };
-  const [wellness, activities, athlete, events, powerCurve] = await Promise.allSettled([
+  const [wellness, activities, athlete, events, powerCurve, recentCurve] = await Promise.allSettled([
     q(`/athlete/${athleteId}/wellness`, { oldest: shift(-90), newest: today }),
     q(`/athlete/${athleteId}/activities`, { oldest: shift(-60), newest: today }),
     q(`/athlete/${athleteId}`),
     q(`/athlete/${athleteId}/events`, { oldest: shift(-7), newest: shift(30) }),
     q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', start: '2010-01-01', end: today }),
+    q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: '42d' }),
   ]);
   if (wellness.status === 'rejected' && activities.status === 'rejected') {
     throw new Error(`Intervals.icu: ${wellness.reason?.response?.status || wellness.reason?.message}`);
@@ -51,6 +53,9 @@ async function fetchIntervals(athleteId, apiKey, today) {
     athlete: val(athlete, null),
     events: val(events, []),
     powerCurve: val(powerCurve, null),
+    recentCurve: val(recentCurve, null),
+    // An unreadable calendar must not look like an empty one: nothing is written then.
+    eventsOk: events.status === 'fulfilled',
   };
 }
 
@@ -58,6 +63,17 @@ async function fetchIntervals(athleteId, apiKey, today) {
  * Recompute and store one user's snapshot.
  * Skips when the app already pushed a snapshot today (it has the check-in answers).
  */
+function icuCall(athleteId, apiKey) {
+  return async (method, path, params, data) => {
+    try {
+      return (await axios({ method, url: `${ICU}/athlete/${encodeURIComponent(athleteId)}${path}`, auth: { username: 'API_KEY', password: apiKey }, params, data, timeout: 20000 })).data;
+    } catch (err) {
+      // Never pass the axios error on: its config holds the API key.
+      throw new Error(`Intervals.icu: ${err.response?.status || err.code || 'no answer'}`);
+    }
+  };
+}
+
 async function refreshUser(userId, { force = false } = {}) {
   const creds = await get('SELECT athlete_id, enc_api_key FROM widget_intervals WHERE user_id = ?', [userId]);
   if (!creds) return { userId, status: 'no-credentials' };
@@ -71,11 +87,14 @@ async function refreshUser(userId, { force = false } = {}) {
   }
 
   try {
-    const data = await fetchIntervals(creds.athlete_id, decrypt(creds.enc_api_key), today);
+    const apiKey = decrypt(creds.enc_api_key);
+    const data = await fetchIntervals(creds.athlete_id, apiKey, today);
+    const rows = await coachEvents(userId);
     const athlete = normalizeAthlete(data.athlete, context.athlete || {});
     const checkin = context.checkin?.date === today ? context.checkin : undefined;
     const day = computeDay({
       ...data,
+      events: restoreEvents(data.events, rows),
       athlete,
       plannedEvents: context.plannedEvents || [],
       season: context.season || {},
@@ -87,9 +106,14 @@ async function refreshUser(userId, { force = false } = {}) {
       today,
     });
     const snapshot = buildSnapshot(day, { ftp: athlete.icu_ftp, source: 'server' });
+    let watch = { status: 'error' };
+    try {
+      if (data.eventsOk) watch = await syncToday({ userId, call: icuCall(creds.athlete_id, apiKey), day, events: data.events, rows, activities: data.activities });
+    } catch (err) { watch = { status: 'error', error: err.message }; }
+    snapshot.watch = { ...watch, at: new Date().toISOString() };
     await run('UPDATE widget_snapshots SET data = ?, source = ?, updated_at = NOW() WHERE user_id = ?', [JSON.stringify(snapshot), 'server', userId]);
     await run('UPDATE widget_intervals SET last_run_at = NOW(), last_status = ?, last_error = NULL WHERE user_id = ?', ['ok', userId]);
-    return { userId, status: 'ok', date: today };
+    return { userId, status: 'ok', date: today, watch: snapshot.watch };
   } catch (err) {
     await run('UPDATE widget_intervals SET last_run_at = NOW(), last_status = ?, last_error = ? WHERE user_id = ?', ['error', String(err.message).slice(0, 500), userId]);
     return { userId, status: 'error', error: err.message };
@@ -104,4 +128,4 @@ async function refreshAllUsers() {
   return results;
 }
 
-module.exports = { refreshUser, refreshAllUsers, dayInZone };
+module.exports = { icuCall, refreshUser, refreshAllUsers, dayInZone };
