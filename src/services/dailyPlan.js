@@ -221,6 +221,8 @@ export function groupBlocks(blocks) {
         n++;
         j += 2;
       }
+      // The rest after the last rep belongs to the set, not to a line of its own.
+      if (n > 1 && sameBlock(blocks[j + 1], r) && isRest(blocks[j + 1])) j += 1;
     }
     rows.push(n > 1 ? { ...w, label: String(w.label).replace(/\s*#\d+$/, ''), reps: n, rest: r } : w);
     i = j + 1;
@@ -284,14 +286,15 @@ export function blocksFromText(text) {
 }
 
 /** Sessions saved by Claude keep their own blocks instead of a library session. */
-function withClaudeBlocks(e) {
+export function withClaudeBlocks(e) {
   if (!String(e?.uid || '').startsWith('coach-claude-') || isRace(e)) return e;
   const type = (e.tags || []).map(t => /^coach:(\w+)$/.exec(t)?.[1]).find(Boolean);
-  return { ...e, ...(type ? { trainingType: type } : {}), workoutBlocks: blocksFromText(e.description) };
+  const notes = String(e.description || '').split(/\n\s*\n/)[0];
+  return { ...e, ...(type ? { trainingType: type } : {}), notes: /^(- |\d+x$)/.test(notes) ? '' : notes, workoutBlocks: blocksFromText(e.description) };
 }
 
 /** Local plan first, then Intervals.icu events not already copied locally; notes dropped. */
-function mergeCalendar(plannedEvents, events) {
+export function mergeCalendar(plannedEvents, events) {
   events = events.map(withClaudeBlocks);
   return [
     ...plannedEvents.map(e => ({ ...e, _local: true })),

@@ -133,7 +133,9 @@ class BackendService {
     }
 
     googleLoginUrl() {
-        return `${API_BASE_URL}/auth/google/start`;
+        const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('coach_login_nonce', nonce);
+        return `${API_BASE_URL}/auth/google/start?nonce=${nonce}`;
     }
 
     async getCurrentUser() {

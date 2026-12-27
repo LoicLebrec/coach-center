@@ -9,7 +9,8 @@ if (!process.env.DATABASE_URL) {
 const pool = process.env.DATABASE_URL
   ? new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }, // required for Neon / hosted Postgres
+    // Neon has a public certificate, so check it. Other hosts may sign their own.
+    ssl: { rejectUnauthorized: /\.neon\.tech([:/]|$)/.test(process.env.DATABASE_URL) },
     max: 5,
     idleTimeoutMillis: 30000,
   })
@@ -174,6 +175,15 @@ const initDb = async () => {
         key_hash      TEXT UNIQUE NOT NULL,
         created_at    TIMESTAMPTZ DEFAULT NOW(),
         last_used_at  TIMESTAMPTZ
+      )
+    `);
+
+    // Wrong passwords, by hashed account and address (see auth.js)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS login_attempts (
+        key         TEXT PRIMARY KEY,
+        count       INTEGER NOT NULL,
+        started_at  TIMESTAMPTZ NOT NULL
       )
     `);
 

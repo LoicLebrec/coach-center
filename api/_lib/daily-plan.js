@@ -1412,7 +1412,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   isHardActivity: () => (/* binding */ isHardActivity),
 /* harmony export */   parsePowerCurve: () => (/* binding */ parsePowerCurve),
 /* harmony export */   powerProfile: () => (/* binding */ powerProfile),
-/* harmony export */   suggestCycle: () => (/* binding */ suggestCycle)
+/* harmony export */   suggestCycle: () => (/* binding */ suggestCycle),
+/* harmony export */   zoneSplit: () => (/* binding */ zoneSplit)
 /* harmony export */ });
 /* harmony import */ var _periodization__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(2);
 /* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(7);
@@ -1995,9 +1996,11 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   isRestDay: () => (/* binding */ isRestDay),
 /* harmony export */   localDayKey: () => (/* binding */ localDayKey),
 /* harmony export */   mean: () => (/* binding */ mean),
+/* harmony export */   mergeCalendar: () => (/* binding */ mergeCalendar),
 /* harmony export */   num: () => (/* reexport safe */ _number__WEBPACK_IMPORTED_MODULE_5__.num),
 /* harmony export */   sessionMinutes: () => (/* binding */ sessionMinutes),
-/* harmony export */   sessionType: () => (/* binding */ sessionType)
+/* harmony export */   sessionType: () => (/* binding */ sessionType),
+/* harmony export */   withClaudeBlocks: () => (/* binding */ withClaudeBlocks)
 /* harmony export */ });
 /* harmony import */ var _workout_rules__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(1);
 /* harmony import */ var _periodization__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(2);
@@ -2225,6 +2228,8 @@ function groupBlocks(blocks) {
         n++;
         j += 2;
       }
+      // The rest after the last rep belongs to the set, not to a line of its own.
+      if (n > 1 && sameBlock(blocks[j + 1], r) && isRest(blocks[j + 1])) j += 1;
     }
     rows.push(n > 1 ? { ...w, label: String(w.label).replace(/\s*#\d+$/, ''), reps: n, rest: r } : w);
     i = j + 1;
@@ -2291,7 +2296,8 @@ function blocksFromText(text) {
 function withClaudeBlocks(e) {
   if (!String(e?.uid || '').startsWith('coach-claude-') || isRace(e)) return e;
   const type = (e.tags || []).map(t => /^coach:(\w+)$/.exec(t)?.[1]).find(Boolean);
-  return { ...e, ...(type ? { trainingType: type } : {}), workoutBlocks: blocksFromText(e.description) };
+  const notes = String(e.description || '').split(/\n\s*\n/)[0];
+  return { ...e, ...(type ? { trainingType: type } : {}), notes: /^(- |\d+x$)/.test(notes) ? '' : notes, workoutBlocks: blocksFromText(e.description) };
 }
 
 /** Local plan first, then Intervals.icu events not already copied locally; notes dropped. */

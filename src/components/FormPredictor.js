@@ -83,11 +83,11 @@ export default function FormPredictor({ wellness, plannedEvents }) {
     return (
       <div className="card" style={{ marginTop: 16 }}>
         <div className="card-header">
-          <span className="card-title">Form Predictor</span>
-          <span className="card-badge" style={{ color: 'var(--accent-blue)' }}>8-week projection</span>
+          <span className="card-title">Prévision</span>
+          <span className="card-badge" style={{ color: 'var(--accent-blue)' }}>8 semaines</span>
         </div>
         <div style={{ fontSize: 12, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-          No wellness history available yet. Connect Intervals/Strava and sync activities to enable CTL/ATL projection.
+          Pas encore d’historique. Connecte Intervals.icu dans les réglages.
         </div>
       </div>
     );
@@ -99,10 +99,10 @@ export default function FormPredictor({ wellness, plannedEvents }) {
     return (
       <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border)', borderRadius: 6, padding: '8px 12px', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
         <div style={{ color: 'var(--text-2)', marginBottom: 4 }}>{label}</div>
-        {d?.tss > 0 && <div style={{ color: 'var(--accent-blue)' }}>Planned TSS: {d.tss}</div>}
-        <div style={{ color: '#3b82f6' }}>CTL: {d?.ctl}</div>
-        <div style={{ color: '#f97316' }}>ATL: {d?.atl}</div>
-        <div style={{ color: d?.tsb >= 0 ? '#22c55e' : '#ef4444' }}>TSB: {d?.tsb >= 0 ? '+' : ''}{d?.tsb}</div>
+        {d?.tss > 0 && <div style={{ color: 'var(--accent-blue)' }}>Charge prévue : {d.tss}</div>}
+        <div style={{ color: '#3b82f6' }}>Condition : {d?.ctl}</div>
+        <div style={{ color: '#f97316' }}>Fatigue : {d?.atl}</div>
+        <div style={{ color: d?.tsb >= 0 ? '#22c55e' : '#ef4444' }}>Forme : {d?.tsb >= 0 ? '+' : ''}{d?.tsb}</div>
       </div>
     );
   };
@@ -114,17 +114,17 @@ export default function FormPredictor({ wellness, plannedEvents }) {
   return (
     <div className="card" style={{ marginTop: 16 }}>
       <div className="card-header">
-        <span className="card-title">Form Predictor</span>
-        <span className="card-badge" style={{ color: 'var(--accent-blue)' }}>8-week projection</span>
+        <span className="card-title">Prévision</span>
+        <span className="card-badge" style={{ color: 'var(--accent-blue)' }}>8 semaines</span>
       </div>
       {!hasPlan && (
         <div style={{ fontSize: 12, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginBottom: 8 }}>
-          No planned workouts found — showing CTL/ATL decay only. Add workouts to the calendar to see projection.
+          Aucune séance prévue : la courbe montre seulement la baisse. Ajoute des séances au calendrier.
         </div>
       )}
       <div style={{ fontSize: 11, color: 'var(--text-2)', fontFamily: 'var(--font-mono)', marginBottom: 12, display: 'flex', gap: 16 }}>
-        <span>Peak TSB: <strong style={{ color: '#22c55e' }}>+{peakTSB.toFixed(1)}</strong></span>
-        <span>Low TSB: <strong style={{ color: minTSB < -20 ? '#ef4444' : '#f97316' }}>{minTSB.toFixed(1)}</strong></span>
+        <span>Forme max : <strong style={{ color: '#22c55e' }}>{peakTSB > 0 ? '+' : ''}{peakTSB.toFixed(0)}</strong></span>
+        <span>Forme min : <strong style={{ color: minTSB < -20 ? '#ef4444' : '#f97316' }}>{minTSB.toFixed(0)}</strong></span>
       </div>
       <div style={{ height: 200 }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -134,7 +134,7 @@ export default function FormPredictor({ wellness, plannedEvents }) {
               tick={{ fill: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 9 }}
               tickLine={false}
               axisLine={{ stroke: 'var(--border)' }}
-              interval={6}
+              interval={13}
             />
             <YAxis
               tick={{ fill: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 9 }}
@@ -144,8 +144,8 @@ export default function FormPredictor({ wellness, plannedEvents }) {
             />
             <Tooltip content={<CustomTooltip />} />
             <ReferenceLine y={0} stroke="var(--border)" strokeDasharray="3 3" />
-            <ReferenceLine y={-25} stroke="#ef4444" strokeDasharray="3 3" strokeOpacity={0.5} label={{ value: 'Overreach', fill: '#ef4444', fontSize: 9, fontFamily: 'var(--font-mono)' }} />
-            <ReferenceLine y={15} stroke="#22c55e" strokeDasharray="3 3" strokeOpacity={0.5} label={{ value: 'Race ready', fill: '#22c55e', fontSize: 9, fontFamily: 'var(--font-mono)' }} />
+            <ReferenceLine y={-25} stroke="#ef4444" strokeDasharray="3 3" strokeOpacity={0.5} label={{ value: 'Surcharge', fill: '#ef4444', fontSize: 9, fontFamily: 'var(--font-mono)' }} />
+            <ReferenceLine y={15} stroke="#22c55e" strokeDasharray="3 3" strokeOpacity={0.5} label={{ value: 'Prêt à courir', fill: '#22c55e', fontSize: 9, fontFamily: 'var(--font-mono)' }} />
             <Line type="monotone" dataKey="ctl" stroke="#3b82f6" strokeWidth={2} dot={false} name="CTL" />
             <Line type="monotone" dataKey="atl" stroke="#f97316" strokeWidth={1.5} dot={false} strokeDasharray="4 2" name="ATL" />
             <Line type="monotone" dataKey="tsb" stroke="#22c55e" strokeWidth={2} dot={d => d.payload.hasPlan ? <circle key={d.cx} cx={d.cx} cy={d.cy} r={3} fill="#22c55e" /> : false} name="TSB" />
@@ -153,10 +153,10 @@ export default function FormPredictor({ wellness, plannedEvents }) {
         </ResponsiveContainer>
       </div>
       <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-3)' }}>
-        <span style={{ color: '#3b82f6' }}>— CTL (Fitness)</span>
-        <span style={{ color: '#f97316' }}>-- ATL (Fatigue)</span>
-        <span style={{ color: '#22c55e' }}>— TSB (Form)</span>
-        <span>&#x25CF; = planned workout</span>
+        <span style={{ color: '#3b82f6' }}>— Condition</span>
+        <span style={{ color: '#f97316' }}>- - Fatigue</span>
+        <span style={{ color: '#22c55e' }}>— Forme</span>
+        <span>&#x25CF; séance prévue</span>
       </div>
     </div>
   );

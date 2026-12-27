@@ -1208,7 +1208,7 @@ export default function Calendar({
 
     return (
         <div>
-            <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+            <div className="page-header cal-head" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
                 <div>
                     <div className="page-title">Calendrier</div>
                     <div className="page-subtitle">Tes séances, tes courses et ce que tu as roulé</div>
@@ -1423,7 +1423,7 @@ export default function Calendar({
                                                             </div>
                                                             <WorkoutBlocksGraph blocks={entry.workoutBlocks} />
                                                             {!!notesPreview && (
-                                                                <div style={{ fontSize:13, color: 'var(--text-3)', marginTop: 6, fontFamily: 'var(--font-mono)', lineHeight: 1.5 }}>{notesPreview}</div>
+                                                                <div className="cal-notes" style={{ fontSize:13, color: 'var(--text-3)', marginTop: 6, fontFamily: 'var(--font-mono)', lineHeight: 1.5 }}>{notesPreview}</div>
                                                             )}
                                                         </div>
                                                     );
@@ -1460,7 +1460,7 @@ export default function Calendar({
                                                     );
                                                 })}
                                                 {entries.length >= 6 && (
-                                                    <div className="calendar-more">{entries.length} sessions</div>
+                                                    <div className="calendar-more">{entries.length} séances</div>
                                                 )}
                                             </div>
                                         </div>

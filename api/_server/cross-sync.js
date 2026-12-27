@@ -86,7 +86,7 @@ router.get('/cron', async (req, res) => {
   }
   try {
     const results = await engine.syncAllUsers();
-    res.json({ success: true, results });
+    res.json({ success: true, users: Array.isArray(results) ? results.length : undefined });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

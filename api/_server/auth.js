@@ -1,17 +1,29 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const { randomUUID } = require('crypto');
+const { randomUUID, createHash } = require('crypto');
 const { run, get } = require('./db');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-production';
+// The fallback is public (it is in this repository): never use it on the live server.
+const JWT_SECRET = process.env.JWT_SECRET || (process.env.VERCEL ? null : 'dev-secret-change-in-production');
 const JWT_EXPIRE  = process.env.JWT_EXPIRE  || '30d';
 
 // ── JWT ───────────────────────────────────────────────────────────────────────
 
-const generateToken = (userId) =>
-  jwt.sign({ userId }, JWT_SECRET, { expiresIn: JWT_EXPIRE });
+const sign = (payload, expiresIn) => {
+  if (!JWT_SECRET) throw new Error('JWT_SECRET manquant sur le serveur');
+  return jwt.sign(payload, JWT_SECRET, { expiresIn });
+};
+const generateToken = (userId) => sign({ userId }, JWT_EXPIRE);
+
+// Google login: the nonce ties the answer to the browser that asked for it.
+const signLoginState = (nonce) => sign({ nonce, use: 'google-login' }, '10m');
+const readLoginState = (state) => {
+  const s = verifyToken(state);
+  return s?.use === 'google-login' ? s.nonce : null;
+};
 
 const verifyToken = (token) => {
+  if (!JWT_SECRET) return null;
   try { return jwt.verify(token, JWT_SECRET); }
   catch { return null; }
 };
@@ -22,7 +34,7 @@ const authMiddleware = (req, res, next) => {
   const token = req.headers.authorization?.split('Bearer ')[1];
   if (!token) return res.status(401).json({ error: 'No token provided' });
   const decoded = verifyToken(token);
-  if (!decoded) return res.status(401).json({ error: 'Invalid or expired token' });
+  if (!decoded?.userId) return res.status(401).json({ error: 'Invalid or expired token' });
   req.userId = decoded.userId;
   next();
 };
@@ -30,6 +42,7 @@ const authMiddleware = (req, res, next) => {
 // ── Email / password ──────────────────────────────────────────────────────────
 
 const registerUser = async (email, password, name) => {
+  if (String(password).length < 10) throw new Error('Mot de passe : 10 caractères minimum');
   const existing = await get('SELECT id FROM users WHERE email = ?', [email]);
   if (existing) throw new Error('Email already registered');
 
@@ -42,13 +55,39 @@ const registerUser = async (email, password, name) => {
   return id;
 };
 
-const loginUser = async (email, password) => {
+// 8 wrong passwords per account and address, 30 per account, in 15 minutes.
+const attemptKeys = (email, ip) => [[`${email}|${ip}`, 8], [email, 30]]
+  .map(([k, max]) => [createHash('sha256').update(String(k).toLowerCase()).digest('hex'), max]);
+
+const checkAttempts = async (keys) => {
+  for (const [key, max] of keys) {
+    const row = await get("SELECT count FROM login_attempts WHERE key = ? AND started_at > NOW() - INTERVAL '15 minutes'", [key]);
+    if (row && Number(row.count) >= max) throw new Error('Trop d’essais. Réessaie dans 15 minutes.');
+  }
+};
+
+const addAttempt = async (keys) => {
+  for (const [key] of keys) {
+    await run(
+      `INSERT INTO login_attempts (key, count, started_at) VALUES (?, 1, NOW())
+       ON CONFLICT (key) DO UPDATE SET
+         count = CASE WHEN login_attempts.started_at > NOW() - INTERVAL '15 minutes' THEN login_attempts.count + 1 ELSE 1 END,
+         started_at = CASE WHEN login_attempts.started_at > NOW() - INTERVAL '15 minutes' THEN login_attempts.started_at ELSE NOW() END`,
+      [key]
+    );
+  }
+};
+
+const loginUser = async (email, password, ip = '') => {
+  const keys = attemptKeys(email, ip);
+  await checkAttempts(keys);
   const user = await get('SELECT * FROM users WHERE email = ?', [email]);
-  if (!user) throw new Error('Email ou mot de passe incorrect');
+  if (!user) { await addAttempt(keys); throw new Error('Email ou mot de passe incorrect'); }
   if (!user.password_hash) throw new Error('Ce compte utilise la connexion Google — cliquez "Continuer avec Google"');
 
   const valid = await bcrypt.compare(password, user.password_hash);
-  if (!valid) throw new Error('Email ou mot de passe incorrect');
+  if (!valid) { await addAttempt(keys); throw new Error('Email ou mot de passe incorrect'); }
+  await run('DELETE FROM login_attempts WHERE key = ?', [keys[0][0]]);
   return user;
 };
 
@@ -62,7 +101,9 @@ const getUserById = async (id) => {
 
 /**
  * Find or create a user from a Google profile.
- * Priority: match by google_id → match by email (and link) → create new user.
+ * Priority: match by google_id → create new user. An email already used by a password
+ * account is refused: nobody checked who created that account, so linking could let a
+ * stranger who registered the address first into the Google user's data.
  */
 const findOrCreateGoogleUser = async ({ googleId, email, name, avatarUrl }) => {
   // 1. Already linked to Google
@@ -73,15 +114,9 @@ const findOrCreateGoogleUser = async ({ googleId, email, name, avatarUrl }) => {
     return user;
   }
 
-  // 2. Account exists with same email → link it
-  user = await get('SELECT * FROM users WHERE email = ?', [email]);
-  if (user) {
-    await run(
-      'UPDATE users SET google_id = ?, avatar_url = ?, updated_at = NOW() WHERE id = ?',
-      [googleId, avatarUrl, user.id]
-    );
-    return { ...user, google_id: googleId, avatar_url: avatarUrl };
-  }
+  // 2. Same email, password account → no automatic link
+  user = await get('SELECT id FROM users WHERE email = ?', [email]);
+  if (user) throw new Error('Un compte avec mot de passe existe déjà pour cet email. Connecte-toi avec ce mot de passe.');
 
   // 3. New user
   const id = randomUUID();
@@ -95,6 +130,8 @@ const findOrCreateGoogleUser = async ({ googleId, email, name, avatarUrl }) => {
 module.exports = {
   generateToken,
   verifyToken,
+  signLoginState,
+  readLoginState,
   authMiddleware,
   registerUser,
   loginUser,

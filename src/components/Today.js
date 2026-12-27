@@ -440,9 +440,6 @@ function PlanAhead({ weeks, today, ftp, activities, overrides, onEdit, availabil
           {day.movedFrom && <p className="today-avail-note">Séance déplacée du {fmtDay(day.movedFrom)} (pas dispo ce jour-là).</p>}
           {day.carried && <p className="today-avail-note">+{day.carried.minutes} min d’endurance reportées du {day.carried.from.map(fmtDay).join(', ')}.</p>}
           {avail?.minutes && !day.unavailable && <p className="today-avail-note">Séance calée sur ton temps dispo : {availabilityLabel(avail)}.</p>}
-          {day.date === today && (
-            <p className="today-hint">Le détail du jour est en haut de la page.</p>
-          )}
           {day.strength && day.date !== today && (
             <p className="today-plan-strength-line">
               <Picto name="strength" size={18} className="picto-inline" /> Renfo : {day.strength.title.replace(' · poids du corps', '')}, ~{day.strength.minutes} min
@@ -451,8 +448,8 @@ function PlanAhead({ weeks, today, ftp, activities, overrides, onEdit, availabil
           {dayReview && <Review review={dayReview.review} strengthPlanned={day.strength} strengthDone={dayReview.strengthDone} />}
 
           {editable && (
-            <div className="today-plan-edit">
-              <div className="today-plan-edit-title">Modifier ce jour</div>
+            <details className="today-plan-edit">
+              <summary className="today-plan-edit-title">Modifier ce jour</summary>
               <div className="today-plan-edit-fields">
                 <label>
                   <span>Vélo</span>
@@ -482,7 +479,7 @@ function PlanAhead({ weeks, today, ftp, activities, overrides, onEdit, availabil
                   <button type="button" className="today-link" onClick={() => onEdit({ [day.date]: null })}>Revenir au plan</button>
                 )}
               </div>
-            </div>
+            </details>
           )}
           {!editable && day.date >= today && (
             <div className="today-plan-edit">
@@ -772,7 +769,8 @@ export default function Today({
 
   // Widgets: push a compact copy of today's decision + what the server cron needs to redo it.
   useEffect(() => {
-    if (loading) return undefined;
+    // Before the first data arrives the day is computed from nothing: never send that to the widget.
+    if (loading || (!wellness.length && !activities.length)) return undefined;
     const timer = setTimeout(() => {
       const horizon = localDayKey(new Date(Date.now() + 21 * 86400000));
       pushWidgetSnapshot(buildSnapshot(day, { ftp, source: 'app' }), {
@@ -918,14 +916,14 @@ export default function Today({
               <p className="today-avail-note">+{base.carried.minutes} min d’endurance reportées du {base.carried.from.map(fmtDay).join(', ')}, où tu n’étais pas dispo ou avais moins de temps.</p>
             )}
             <div className="today-session-title">{adapted.title}</div>
-            <p className="today-hint">{fmtDur(adapted.minutes)} · {adapted.objective}</p>
+            <p className="today-hint">{[fmtDur(adapted.minutes), adapted.objective].filter(Boolean).join(' · ')}</p>
             {readiness.level !== 'go' && <p className="today-verdict-short">{lvl.text}</p>}
             <ZoneBar blocks={adapted.blocks} />
             <BlockList blocks={adapted.blocks} ftp={ftp} />
             {base.notes && adapted.trainingType === base.trainingType && <p className="today-note">{base.notes}</p>}
 
             <div className="today-actions">
-              {onAddPlannedEvent && (
+              {onAddPlannedEvent && (base.source !== 'planned' || changes.length > 0) && (
                 <button className="btn btn-primary" onClick={handleSave} disabled={busy}>
                   {cal.planned?._local ? 'Remplacer dans le calendrier' : 'Ajouter au calendrier'}
                 </button>
@@ -987,10 +985,11 @@ export default function Today({
 
 
       {/* ── 2. Check-in → readiness ── */}
-      <section className="today-card">
-        <div className="today-card-head">
-          <h2>Comment tu te sens ce matin ?</h2>
-        </div>
+      <details className="today-card today-fold">
+        <summary>
+          <span className="today-fold-title">Comment tu te sens ?</span>
+          <span className={`today-pill tone-${lvl.tone}`}>{readiness.score}/100</span>
+        </summary>
         <div className="today-checkin">
           {CHECKIN_QUESTIONS.map(q => (
             <div key={q.key} className="today-q">
@@ -1032,7 +1031,7 @@ export default function Today({
             {!noSession && <> → {lvl.effect}{todayTime && todayTime !== 'off' ? `, calée sur ${availabilityLabel({ minutes: Number(todayTime) })}` : ''}</>}
           </div>
         </div>
-      </section>
+      </details>
 
 
       {yesterdayRides.length > 0 && !feedback[yesterdayKey] && (

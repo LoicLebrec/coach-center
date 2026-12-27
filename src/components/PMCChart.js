@@ -246,12 +246,12 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
 
   const handleSaveFormImpression = async () => {
     if (!selectedImpression) {
-      setSaveMsg('Select an impression first.');
+      setSaveMsg('Choisis d’abord un ressenti.');
       return;
     }
     await persistence.saveFormImpression(selectedDate, selectedImpression, selectedNotes);
     setFormImpressions(await persistence.getFormImpressions());
-    setSaveMsg('Form impression saved.');
+    setSaveMsg('Ressenti enregistré.');
     setTimeout(() => setSaveMsg(''), 2500);
   };
 
@@ -259,7 +259,7 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
     return (
       <div className="loading-state">
         <div className="loading-spinner"></div>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>Loading PMC data...</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>Chargement…</span>
       </div>
     );
   }
@@ -268,9 +268,9 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
     return (
       <div className="page-header">
         <div className="info-banner" style={{ marginTop: 16, backgroundColor: 'rgba(249,115,22,0.1)', borderColor: 'rgba(249,115,22,0.3)' }}>
-          <strong>No PMC data available</strong>
+          <strong>Pas encore de données</strong>
           <div style={{ marginTop: 6, fontSize: 12 }}>
-            No activities found to estimate training load. Sync activities or connect Intervals.icu in Settings for accurate CTL/ATL/TSB data.
+            Aucune sortie trouvée. Connecte Intervals.icu dans les réglages.
           </div>
         </div>
       </div>
@@ -304,9 +304,9 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
     <div>
       <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
         <div>
-          <div className="page-title">Performance Management Chart</div>
+          <div className="page-title">Forme</div>
           <div className="page-subtitle">
-            Banister impulse-response model — CTL (42d), ATL (7d), TSB = CTL − ATL
+            Ta condition, ta fatigue et l’écart entre les deux
           </div>
         </div>
         <div style={{ display: 'flex', gap: 4 }}>
@@ -315,32 +315,26 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
               key={d}
               className={`btn ${range === d ? 'btn-primary' : ''}`}
               onClick={() => setRange(d)}
-              style={{ padding: '6px 12px', fontSize: 11 }}
+              style={{ padding: '6px 10px', fontSize: 11, whiteSpace: 'nowrap', flexShrink: 0 }}
             >
-              {d}d
+              {d} j
             </button>
           ))}
         </div>
-      </div>
-
-      <div className="info-banner">
-        <strong>Reading the PMC:</strong> CTL (blue) = chronic training load / fitness. ATL (orange) = acute fatigue.
-        TSB (green area) = form. Positive TSB = fresh for competition. Negative TSB = productive overload.
-        TSB below −25 = risk of overtraining.
       </div>
 
       {isEstimated && (
         <div className="info-banner" style={{ backgroundColor: 'rgba(250,204,21,0.06)', borderColor: 'rgba(250,204,21,0.25)', marginTop: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
             <div>
-              <strong>Estimated mode</strong> — Intervals.icu not connected.
-              TSS calculated per activity using the best available data.
+              <strong>Charge estimée</strong> : Intervals.icu n’est pas connecté.
+              Elle est calculée sortie par sortie, avec les meilleures données disponibles.
             </div>
             {coverage && Object.values(coverage).some(v => v > 0) && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
                 {coverage.direct > 0 && (
                   <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'rgba(74,222,128,0.12)', color: '#4ade80', border: '1px solid rgba(74,222,128,0.3)' }}>
-                    ✓ {coverage.direct} direct TSS
+                    ✓ {coverage.direct} mesurées
                   </span>
                 )}
                 {coverage.power > 0 && (
@@ -350,7 +344,7 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
                 )}
                 {coverage.hr > 0 && (
                   <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, background: 'rgba(251,146,60,0.12)', color: '#fb923c', border: '1px solid rgba(251,146,60,0.3)' }}>
-                    {coverage.hr} hrTSS
+                    {coverage.hr} fréquence cardiaque
                   </span>
                 )}
                 {coverage.duration > 0 && (
@@ -364,22 +358,70 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
         </div>
       )}
 
+      {/* Stats Summary Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 12 }}>
+        {stats?.ctl && (
+          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>Condition<InfoTip {...METRICS.CTL} /></div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 26, fontWeight: 700, color: 'var(--ctl-color)', marginBottom: 4 }}>
+              {stats.ctl.latest.toFixed(0)} <span style={{ fontSize: 12, color: 'var(--text-2)' }}>aujourd’hui</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+              Moy. {stats.ctl.avg.toFixed(0)} · min {stats.ctl.min.toFixed(0)} · max {stats.ctl.max.toFixed(0)}
+            </div>
+          </div>
+        )}
+        {stats?.atl && (
+          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>Fatigue<InfoTip {...METRICS.ATL} /></div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 26, fontWeight: 700, color: 'var(--atl-color)', marginBottom: 4 }}>
+              {stats.atl.latest.toFixed(0)} <span style={{ fontSize: 12, color: 'var(--text-2)' }}>aujourd’hui</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+              Moy. {stats.atl.avg.toFixed(0)} · min {stats.atl.min.toFixed(0)} · max {stats.atl.max.toFixed(0)}
+            </div>
+          </div>
+        )}
+        {stats?.tsb && (
+          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>Forme<InfoTip {...METRICS.TSB} /></div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 26, fontWeight: 700, color: 'var(--tsb-color)', marginBottom: 4 }}>
+              {stats.tsb.latest.toFixed(0)} <span style={{ fontSize: 12, color: 'var(--text-2)' }}>aujourd’hui</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+              Moy. {stats.tsb.avg.toFixed(0)} · min {stats.tsb.min.toFixed(0)} · max {stats.tsb.max.toFixed(0)}
+            </div>
+          </div>
+        )}
+        {stats?.rhr && (
+          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>FC repos<InfoTip {...METRICS.RHR} /></div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 26, fontWeight: 700, color: 'var(--accent-purple)', marginBottom: 4 }}>
+              {stats.rhr.latest.toFixed(0)} <span style={{ fontSize: 12, color: 'var(--text-2)' }}>bpm</span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+              Moy. {stats.rhr.avg.toFixed(0)} · min {stats.rhr.min.toFixed(0)} · max {stats.rhr.max.toFixed(0)}
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Main PMC chart */}
       <div className="card">
         <div className="card-header">
           <span className="card-title" style={{ display: 'flex', alignItems: 'center' }}>
-            CTL / ATL / TSB
+            Évolution
             <InfoTip {...METRICS.CTL} />
-            <HelpPopup title="Performance Manager Chart"
+            <HelpPopup title="Lire la courbe"
               content={[
-                { heading: 'CTL (Fitness)', text: 'Chronic Training Load — 42-day exponential average of daily TSS. Your long-term fitness base. Builds slowly, decays slowly.' },
-                { heading: 'ATL (Fatigue)', text: 'Acute Training Load — 7-day exponential average. Spikes quickly after hard sessions. Represents your current tiredness.' },
-                { heading: 'TSB (Form)', text: 'Training Stress Balance = CTL − ATL. Positive = fresh. Negative = fatigued but adapting. Race-ready zone: +5 to +25.' },
+                { heading: 'Condition (CTL, bleu)', text: 'Moyenne de ta charge sur 42 jours. Elle monte et descend lentement.' },
+                { heading: 'Fatigue (ATL, orange)', text: 'Moyenne de ta charge sur 7 jours. Elle grimpe vite après des séances dures.' },
+                { heading: 'Forme (TSB, vert)', text: 'Condition moins fatigue. Positive : tu es frais. Négative : tu es fatigué. Sous −25, le risque de surmenage augmente.' },
               ]}
-              tips={['Blue area up = gaining fitness', 'Red spikes = heavy training blocks', 'Yellow line near zero and rising = tapering for a race correctly', 'Source: Banister (1991), Coggan & Allen — Training and Racing with a Power Meter']}
+              tips={['Repères habituels, pas des limites exactes : fie-toi aussi à tes sensations', 'Source : Banister (1991) ; Coggan et Allen, Training and Racing with a Power Meter']}
             />
           </span>
-          <span className="card-badge">{data.length} days</span>
+          <span className="card-badge">{data.length} jours</span>
         </div>
         <div className="chart-container" style={{ height: 340 }}>
           <ResponsiveContainer width="100%" height="100%">
@@ -390,7 +432,7 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
                 tick={{ fill: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 9 }}
                 tickLine={false}
                 axisLine={{ stroke: 'var(--border)' }}
-                interval={Math.floor(data.length / 10)}
+                interval={Math.floor(data.length / 5)}
               />
               <YAxis
                 yAxisId="pmc"
@@ -411,17 +453,17 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
               />
               <Tooltip content={<CustomTooltip />} />
               <ReferenceLine yAxisId="pmc" y={0} stroke="var(--text-3)" strokeDasharray="2 4" />
-              <ReferenceLine yAxisId="pmc" y={-25} stroke="var(--accent-red)" strokeDasharray="4 4" strokeOpacity={0.4} label={{ value: 'Overreaching', fill: 'var(--accent-red)', fontSize: 9, position: 'left' }} />
+              <ReferenceLine yAxisId="pmc" y={-25} stroke="var(--accent-red)" strokeDasharray="4 4" strokeOpacity={0.4} label={{ value: 'Surcharge', fill: 'var(--accent-red)', fontSize: 9, position: 'insideBottomLeft' }} />
 
               {/* Daily load as bars */}
-              <Bar yAxisId="load" dataKey="load" name="Load" fill="var(--bg-3)" barSize={3} />
+              <Bar yAxisId="load" dataKey="load" name="Charge" fill="var(--bg-3)" barSize={3} />
 
               {/* TSB as area */}
               <Area
                 yAxisId="pmc"
                 type="monotone"
                 dataKey="tsb"
-                name="TSB"
+                name="Forme"
                 stroke="var(--tsb-color)"
                 fill="var(--tsb-color)"
                 fillOpacity={0.08}
@@ -434,7 +476,7 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
                 yAxisId="pmc"
                 type="monotone"
                 dataKey="ctl"
-                name="CTL (Fitness)"
+                name="Condition"
                 stroke="var(--ctl-color)"
                 strokeWidth={2.5}
                 dot={false}
@@ -447,7 +489,7 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
                 yAxisId="pmc"
                 type="monotone"
                 dataKey="atl"
-                name="ATL (Fatigue)"
+                name="Fatigue"
                 stroke="var(--atl-color)"
                 strokeWidth={2}
                 dot={false}
@@ -461,7 +503,7 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
                 yAxisId="pmc"
                 type="monotone"
                 dataKey="impressionValue"
-                name="Form Impression"
+                name="Ressenti"
                 stroke="transparent"
                 dot={(props) => {
                   if (props.payload.impression) {
@@ -493,66 +535,9 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
         </div>
       </div>
 
-      {/* Stats Summary Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginTop: 12 }}>
-        {stats?.ctl && (
-          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>CTL (Fitness)<InfoTip {...METRICS.CTL} /></div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 600, color: 'var(--ctl-color)', marginBottom: 4 }}>
-              {stats.ctl.latest.toFixed(1)} <span style={{ fontSize: 10, color: 'var(--text-2)' }}>current</span>
-            </div>
-            <div style={{ fontSize: 10, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-              Avg {stats.ctl.avg.toFixed(1)} · Min {stats.ctl.min.toFixed(1)} · Max {stats.ctl.max.toFixed(1)}
-            </div>
-          </div>
-        )}
-        {stats?.atl && (
-          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>ATL (Fatigue)<InfoTip {...METRICS.ATL} /></div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 600, color: 'var(--atl-color)', marginBottom: 4 }}>
-              {stats.atl.latest.toFixed(1)} <span style={{ fontSize: 10, color: 'var(--text-2)' }}>current</span>
-            </div>
-            <div style={{ fontSize: 10, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-              Avg {stats.atl.avg.toFixed(1)} · Min {stats.atl.min.toFixed(1)} · Max {stats.atl.max.toFixed(1)}
-            </div>
-          </div>
-        )}
-        {stats?.tsb && (
-          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>TSB (Form)<InfoTip {...METRICS.TSB} /></div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 600, color: 'var(--tsb-color)', marginBottom: 4 }}>
-              {stats.tsb.latest.toFixed(1)} <span style={{ fontSize: 10, color: 'var(--text-2)' }}>current</span>
-            </div>
-            <div style={{ fontSize: 10, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-              Avg {stats.tsb.avg.toFixed(1)} · Min {stats.tsb.min.toFixed(1)} · Max {stats.tsb.max.toFixed(1)}
-            </div>
-          </div>
-        )}
-        {stats?.rhr && (
-          <div className="card" style={{ marginBottom: 0, padding: 12 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-3)', marginBottom: 6, display: 'flex', alignItems: 'center' }}>RHR (Recovery)<InfoTip {...METRICS.RHR} /></div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 12, fontWeight: 600, color: 'var(--accent-purple)', marginBottom: 4 }}>
-              {stats.rhr.latest.toFixed(0)} <span style={{ fontSize: 10, color: 'var(--text-2)' }}>bpm</span>
-            </div>
-            <div style={{ fontSize: 10, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-              Avg {stats.rhr.avg.toFixed(0)} · Min {stats.rhr.min.toFixed(0)} · Max {stats.rhr.max.toFixed(0)}
-            </div>
-          </div>
-        )}
-      </div>
-
       {/* Form Impression Logger */}
-      <div className="card" style={{ marginTop: 12 }}>
-        <div className="card-header">
-          <span className="card-title" style={{ display: 'flex', alignItems: 'center' }}>
-            How Do You Feel?
-            <HelpPopup title="Subjective Form Logger"
-              content="Rate how you feel after each session. Over time, this creates a subjective overlay on your PMC chart, revealing the connection between your TSB and perceived readiness."
-              tips={['Log consistently — even on rest days', 'Compare subjective feel to TSB: do they match?', 'Chronic mismatch (feel bad but TSB good) may signal lifestyle stressors']}
-            />
-          </span>
-          <span className="card-badge">Subjective Form Log</span>
-        </div>
+      <details className="card today-fold" style={{ marginTop: 12 }}>
+        <summary><span className="today-fold-title">Noter mon ressenti</span></summary>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
           <input
             type="date"
@@ -585,47 +570,34 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
         </div>
         <textarea
           className="form-input"
-          placeholder="Optional notes: legs felt heavy, slept well, recovered well, etc."
+          placeholder="Jambes, sommeil, récupération (facultatif)"
           value={selectedNotes}
           onChange={(e) => setSelectedNotes(e.target.value)}
           style={{ minHeight: 60, marginBottom: 8, width: '100%', boxSizing: 'border-box' }}
         />
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button className="btn btn-primary" onClick={handleSaveFormImpression}>
-            Log Form Impression
+            Enregistrer
           </button>
           {saveMsg && <div style={{ fontSize: 11, color: 'var(--accent-green)' }}>{saveMsg}</div>}
         </div>
-      </div>
-
-      {/* Form Impression Legend */}
-      <div className="card" style={{ marginTop: 12 }}>
-        <div className="card-header" style={{ fontSize: 12, fontWeight: 600 }}>Form Impression Scale on Chart</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8, marginTop: 8 }}>
-          {IMPRESSION_OPTIONS.map(opt => (
-            <div key={opt.value} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <div style={{ width: 12, height: 12, borderRadius: '50%', background: opt.color, border: '2px solid white' }} />
-              <span style={{ fontSize: 11 }}>{opt.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      </details>
 
       {/* Resting HR overlay */}
       {data.some(d => d.rhr) && (
         <div className="card">
           <div className="card-header">
             <span className="card-title" style={{ display: 'flex', alignItems: 'center' }}>
-              Resting Heart Rate Trend
-              <HelpPopup title="Resting Heart Rate"
+              Fréquence cardiaque de repos
+              <HelpPopup title="Fréquence cardiaque de repos"
                 content={[
-                  { heading: 'What it measures', text: 'Your resting HR (bpm) from wellness logs. Lower = better aerobic adaptation. Elite cyclists often have RHR of 35–50 bpm.' },
-                  { heading: 'Recovery signal', text: 'A rise of +5–7 bpm above your personal baseline signals incomplete recovery. This often appears 1–2 days before subjective tiredness.' },
+                  { heading: 'Ce que c’est', text: 'Tes battements par minute au repos, le matin.' },
+                  { heading: 'Signal de fatigue', text: 'Plusieurs battements au-dessus de ta moyenne peuvent signaler une récupération incomplète.' },
                 ]}
-                tips={['Measure RHR first thing in the morning before getting up', 'Log it daily in Intervals.icu wellness for the best trend', 'Consistently elevated RHR → reduce training load this week']}
+                tips={['Mesure-la au réveil, avant de te lever', 'Si elle reste haute plusieurs jours, allège la semaine']}
               />
             </span>
-            <span className="card-badge">Recovery indicator</span>
+            <span className="card-badge">Récupération</span>
           </div>
           <div className="chart-container" style={{ height: 180 }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -645,7 +617,7 @@ export default function PMCChart({ wellness, activities, athlete, loading }) {
                   width={40}
                 />
                 <Tooltip content={<CustomTooltip />} />
-                <Line type="monotone" dataKey="rhr" name="RHR" stroke="var(--accent-purple)" strokeWidth={1.5} dot={false} />
+                <Line type="monotone" dataKey="rhr" name="FC repos" stroke="var(--accent-purple)" strokeWidth={1.5} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
