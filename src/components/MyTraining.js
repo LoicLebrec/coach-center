@@ -1,19 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { readTraining, hm } from '../services/personal';
 import { localDayKey, mergeCalendar, isRace, dayOf } from '../services/dailyPlan';
-import { intervalsService } from '../services/intervals';
+import SeasonCard from './SeasonCard';
 
 const short = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'numeric' });
 
 /** The athlete's training read against the athlete's own history, on one page. */
-export default function MyTraining({ activities, wellness, events, plannedEvents, loading, more = [] }) {
+export default function MyTraining({ activities, wellness, events, plannedEvents, loading, recentCurve = null, yearCurve = null, athlete, onAddRace, more = [] }) {
   const today = localDayKey();
-  const [curves, setCurves] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    if (intervalsService.isConfigured()) intervalsService.getPowerCurves(['42d', '1y']).then(c => { if (alive) setCurves(c); }).catch(() => {});
-    return () => { alive = false; };
-  }, []);
+  const curves = useMemo(() => ({ list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] }), [recentCurve, yearCurve]);
   const r = useMemo(() => readTraining({ activities, wellness, curves, today }), [activities, wellness, curves, today]);
   const race = useMemo(() => mergeCalendar(plannedEvents || [], events || []).filter(e => isRace(e) && dayOf(e) >= today)
     .sort((a, b) => dayOf(a).localeCompare(dayOf(b)))[0], [events, plannedEvents, today]);
@@ -44,6 +39,8 @@ export default function MyTraining({ activities, wellness, events, plannedEvents
           <ol className="mytrain-todo">{r.todo.map(t => <li key={t.title}><b>{t.title}</b><span>{t.text}</span></li>)}</ol>
         </section>
       )}
+
+      <SeasonCard activities={activities} wellness={wellness} events={events} plannedEvents={plannedEvents} recentCurve={recentCurve} yearCurve={yearCurve} athlete={athlete} onAddRace={onAddRace} />
 
       {r.power.length > 0 && (
         <section className="card">
@@ -79,7 +76,7 @@ export default function MyTraining({ activities, wellness, events, plannedEvents
             <div className="mytrain-zones" role="img" aria-label={`Facile ${r.now.zones.low} %, moyen ${r.now.zones.mid} %, dur ${r.now.zones.high} %`}>
               <i className="low" style={{ flexGrow: r.now.zones.low }} /><i className="mid" style={{ flexGrow: r.now.zones.mid }} /><i className="high" style={{ flexGrow: r.now.zones.high }} />
             </div>
-            <p className="mytrain-note">Ton temps depuis 4 semaines : {r.now.zones.low} % facile, {r.now.zones.mid} % moyen, {r.now.zones.high} % au seuil et au-dessus. Un jour compte comme intense dès 10 min à ce niveau.</p>
+            <p className="mytrain-note">Ton temps depuis 4 semaines : {r.now.zones.low} % facile, {r.now.zones.mid} % moyen, {r.now.zones.high} % au seuil et au-dessus. Un jour compte comme intense dès 15 min à ce niveau.</p>
           </>
         )}
       </section>

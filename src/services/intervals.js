@@ -231,7 +231,7 @@ export function buildIcuEventPayload(event) {
   const description = event.workoutBlocks?.length ? sessionText(event.workoutBlocks, event.notes) : event.notes || '';
 
   return {
-    category: isRace ? 'RACE' : 'WORKOUT',
+    category: isRace ? `RACE_${/^[ABC]$/.test(event.priority || '') ? event.priority : 'B'}` : 'WORKOUT',
     start_date_local: `${startLocal}T00:00:00`,
     name,
     description,

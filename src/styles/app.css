@@ -3472,3 +3472,22 @@ details.today-plan-edit[open] > summary { margin-bottom: 8px; }
 .data-wait .loading-spinner { margin: 0 auto 12px; }
 .data-wait-why { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; margin: 8px 0 14px; }
 .data-wait .btn { margin: 0 4px; }
+
+/* ═══ Season plan ═══ */
+.season-lead { font-size: 15px; line-height: 1.5; color: var(--text-1); margin: 0 0 8px; }
+.season-assume { font-size: 14px; line-height: 1.45; color: var(--text-0); background: var(--bg-3); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; }
+.season ol { list-style: none; margin: 12px 0 0; padding: 0; }
+.season li { display: grid; grid-template-columns: 58px minmax(0, 1fr) 52px; gap: 10px; padding: 11px 0; border-top: 1px solid var(--border); font-size: 14px; color: var(--text-1); line-height: 1.4; }
+.season li b { display: block; color: var(--text-0); font-size: 15px; } .season li div > span { display: block; }
+.season-date { color: var(--text-2); } .season-race { font-weight: 600; color: var(--text-0); }
+.season li i { display: block; height: 8px; margin-top: 7px; border-radius: 4px; background: var(--bg-3); overflow: hidden; }
+.season li em { display: block; height: 100%; border-radius: 4px; background: var(--accent-green); }
+.season li.is-light em, .season li.is-break em { background: var(--accent-blue); } .season li.is-race em { background: var(--accent-orange); }
+.season-load { text-align: right; font: 700 17px var(--font-display); color: var(--text-0); } .season-load small { display: block; font: 500 13px var(--font-sans); color: var(--text-2); }
+.season-add { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.race-form { display: grid; gap: 12px; font-size: 15px; color: var(--text-0); }
+.race-form label > span { display: block; font-size: 13.5px; font-weight: 600; color: var(--text-1); margin-bottom: 4px; }
+.race-form input, .race-form select { width: 100%; min-height: 44px; border: 1.5px solid var(--border-accent); border-radius: 10px; background: var(--bg-1); color: var(--text-0); font: 500 16px var(--font-sans); padding: 8px 10px; box-sizing: border-box; }
+.race-form :focus-visible { outline: 2.5px solid var(--sun); outline-offset: 1px; }
+.race-form-course { background: var(--bg-3); border-radius: 12px; padding: 10px 12px; margin: 0; line-height: 1.45; } .race-form-bad { color: var(--accent-red); margin: 0; }
+.today-reason { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: var(--text-1); }

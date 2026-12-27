@@ -50,3 +50,6 @@ test('three-step sets stay together', () => {
   const b = blocksFromText('6x\n- Départ 15s 170%\n- Allure course 2m 97-103%\n- Facile 3m 45-52%');
   expect(groupSets(b)).toHaveLength(1); expect(sessionText(b)).toContain('6x\n- Départ 15s 170%');
 });
+test('no effort is ever called a rest', () => {
+  LIBRARY_WORKOUTS.filter(w => (w.type || 'Ride') === 'Ride' && w.blocks?.length).forEach(w => blocksFromText(text(w.blocks)).forEach(b => { if (/^Z[4-7]$/.test(b.zone)) expect(b.label).not.toMatch(/récup/i); }));
+});

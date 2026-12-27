@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import Picto from './Pictos';
-import { mergeCalendar, isRace, isRestDay, dayOf, localDayKey, sessionMinutes } from '../services/dailyPlan';
+import { useSeasonPlan } from '../services/useSeasonPlan';
+import { TYPE_LABELS, mergeCalendar, isRace, isRestDay, dayOf, localDayKey, sessionMinutes } from '../services/dailyPlan';
 import { addDays, mondayOf, dayKey, loadOf, minutesOf, wattsOf, hrOf, isRide, hm } from '../services/personal';
 import { isHardActivity } from '../services/coachEngine';
 
@@ -8,11 +9,13 @@ const DAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const fmt = (key, opts) => new Date(`${key}T12:00:00`).toLocaleDateString('fr-FR', opts);
 
 /** Past days show what was ridden, coming days what is planned. */
-export default function MyCalendar({ activities = [], hiddenRides = [], events = [], plannedEvents = [], onOpenRide, onRemovePlannedEvent, onAdd }) {
+export default function MyCalendar({ activities = [], hiddenRides = [], events = [], plannedEvents = [], wellness = [], recentCurve = null, yearCurve = null, onOpenRide, onRemovePlannedEvent, onAdd }) {
   const today = localDayKey();
   const [selected, setSelected] = useState(today);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [open, setOpen] = useState(null);
+  const auto = useSeasonPlan({ activities, wellness, events, plannedEvents, recentCurve, yearCurve });
+  const coming = useMemo(() => new Map((auto?.weeks || []).flatMap(w => w.days).filter(d => d.date >= today && !d.fixed && !d.race).map(d => [d.date, d])), [auto, today]);
 
   const done = useMemo(() => {
     const m = new Map();
@@ -44,7 +47,7 @@ export default function MyCalendar({ activities = [], hiddenRides = [], events =
     const acts = done.get(k) || []; const load = acts.reduce((s, a) => s + loadOf(a), 0);
     const evs = plan.get(k) || [];
     return {
-      race: evs.some(isRace), planned: k >= today && evs.some(e => !isRace(e) && !isRestDay(e)) && !acts.length,
+      race: evs.some(isRace), planned: k >= today && !acts.length && (evs.length ? evs.some(e => !isRace(e) && !isRestDay(e)) : (coming.get(k)?.type || 'rest') !== 'rest'),
       size: acts.length ? (load >= 120 ? 3 : load >= 50 ? 2 : 1) : 0, hard: acts.some(a => !a._hidden && isHardActivity(a)),
     };
   };
@@ -123,7 +126,15 @@ export default function MyCalendar({ activities = [], hiddenRides = [], events =
                   );
                 })}
                 {!showPlan && !acts.length && <div className="mycal-none">{sessions.some(e => !isRestDay(e)) ? `Pas roulé (prévu : ${sessions.find(e => !isRestDay(e)).name || sessions.find(e => !isRestDay(e)).title})` : 'Repos'}</div>}
-                {showPlan && !evs.length && <div className="mycal-none">Rien de prévu</div>}
+                {showPlan && !evs.length && (coming.get(k) && coming.get(k).type !== 'rest' ? (
+                  <div className="mycal-plan">
+                    <button type="button" onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k}>
+                      <span className="mycal-ride-name">{TYPE_LABELS[coming.get(k).type]}</span>
+                      <span className="mycal-ride-meta">Plan · {hm(coming.get(k).minutes)}</span>
+                    </button>
+                    {open === k && <div className="mycal-plan-more"><p>{coming.get(k).reason || 'Séance du plan.'} Le détail arrive dans la semaine, selon ta forme.</p></div>}
+                  </div>
+                ) : <div className="mycal-none">{coming.get(k)?.reason || (coming.has(k) ? 'Repos' : 'Rien de prévu')}</div>)}
               </div>
             </div>
           );

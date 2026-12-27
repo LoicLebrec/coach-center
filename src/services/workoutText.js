@@ -12,6 +12,9 @@ const LABELS = [
 ];
 export const frLabel = (label) => LABELS.reduce((s, [re, to]) => s.replace(re, to), String(label || 'Bloc').replace(/\s*#\d+/, '').trim()) || 'Bloc';
 
+/** A burst between two tempo blocks is stored as the “rest” of the set: name it for what it is. */
+export const blockLabel = (b) => (/^Z[4-7]$/.test(b.zone) && /recover|récup/i.test(b.label || '') ? 'Relance' : frLabel(b.label));
+
 const TITLES = [
   [/^Long Z2/, 'Endurance longue'], [/^Endurance \+ Cadence Drills/, 'Endurance et vélocité'], [/^Endurance \+ Sprint Touches/, 'Endurance et sprints courts'],
   [/^Endurance \+ Tempo Finish/, 'Endurance, fin au tempo'], [/^Recovery Spin \+ Mobility/, 'Récupération et mobilité'], [/^Recovery Spin/, 'Récupération'],
@@ -25,7 +28,7 @@ const TITLES = [
 ];
 export const frTitle = (t) => TITLES.reduce((s, [re, to]) => s.replace(re, to), String(t || ''));
 
-const key = (b) => `${frLabel(b.label)}|${Math.round((Number(b.durationMin) || 0) * 60)}|${b.zone}|${(b.pct || []).join('-')}`;
+const key = (b) => `${blockLabel(b)}|${Math.round((Number(b.durationMin) || 0) * 60)}|${b.zone}|${(b.pct || []).join('-')}`;
 
 /** Consecutive repeats of 1 to 4 steps → [{ n, steps }]. */
 export function groupSets(blocks = []) {
@@ -51,7 +54,7 @@ const dur = (min) => {
 const step = (b) => {
   const [lo, hi] = b.pct || ZONE_PCT[b.zone] || ZONE_PCT.Z2;
   // Digits in a label would be read as a duration or a target.
-  const label = frLabel(b.label).replace(/[\d%′″]/g, '').replace(/\s+/g, ' ').trim();
+  const label = blockLabel(b).replace(/[\d%′″]/g, '').replace(/\s+/g, ' ').trim();
   return `- ${label ? `${label} ` : ''}${dur(Number(b.durationMin) || 0)} ${b.zone === 'Z7' ? Math.min(lo, 170) : lo === hi ? lo : `${lo}-${hi}`}%`;
 };
 

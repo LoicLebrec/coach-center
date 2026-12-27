@@ -85,4 +85,29 @@ async function syncToday({ userId, call, day, events, rows, activities }) {
   return { status: 'sent', name: want.name };
 }
 
-module.exports = { coachEvents, remember, forget, syncToday };
+/** Writes the coming days nobody else planned; ahead: { day: workout | null } (null = rest). */
+async function syncAhead({ userId, call, ahead, today, events, rows }) {
+  const autos = rows.filter(r => r.kind === 'auto' && r.day > today);
+  const byId = new Map(events.map(e => [String(e.id), e]));
+  const end = new Date(`${today}T12:00:00Z`); end.setUTCDate(end.getUTCDate() + 6);
+  const last = end.toISOString().slice(0, 10);
+  for (const r of autos) {
+    if (!byId.has(r.eventId)) { if (events.length) await forget(userId, r.eventId); continue; }
+    const day = dayOf(byId.get(r.eventId)); const want = ahead[day];
+    const first = autos.find(x => byId.has(x.eventId) && dayOf(byId.get(x.eventId)) === day) === r;
+    if (want && first) continue;
+    // Taken by a race, a coach's session or a rest day.
+    if (day <= last) { await call('delete', `/events/${encodeURIComponent(r.eventId)}`); await forget(userId, r.eventId); }
+  }
+  for (const [day, want] of Object.entries(ahead)) {
+    if (!want) continue;
+    const body = { ...pick(want), category: 'WORKOUT', type: 'Ride', start_date_local: `${day}T00:00:00` };
+    const row = autos.find(r => byId.has(r.eventId) && dayOf(byId.get(r.eventId)) === day);
+    if (!row) {
+      const saved = await call('post', '/events', null, body);
+      if (saved?.id != null) await remember(userId, { eventId: saved.id, day, kind: 'auto', type: want.trainingType });
+    } else if (!same(byId.get(row.eventId), body)) await call('put', `/events/${encodeURIComponent(row.eventId)}`, null, body);
+  }
+}
+
+module.exports = { coachEvents, remember, forget, syncToday, syncAhead };

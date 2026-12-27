@@ -211,6 +211,7 @@ export default function App() {
   const [activities, setActivities] = useState([]);
   const [hiddenRides, setHiddenRides] = useState([]); // synced through Strava: Intervals.icu gives the date only
   const [recentCurve, setRecentCurve] = useState(null);
+  const [yearCurve, setYearCurve] = useState(null);
   const [rideId, setRideId] = useState(null);
   const [athlete, setAthlete] = useState(null);
   // FTP set in the app (accepted estimate or test result) beats the synced one.
@@ -501,6 +502,7 @@ export default function App() {
       setEvents(icu?.events || []);
       if (icu?.powerCurve) setPowerCurve(icu.powerCurve);
       if (icu?.recentCurve) setRecentCurve(icu.recentCurve);
+      if (icu?.yearCurve) setYearCurve(icu.yearCurve);
       loadedRef.current = true;
       setDataReady(true);
       setError(null);
@@ -573,8 +575,9 @@ export default function App() {
     if (intervalsService.isConfigured()) {
       try {
         const icuPayload = buildIcuEventPayload(normalized);
-        await intervalsService.createEvent(icuPayload);
+        const made = await intervalsService.createEvent(icuPayload);
         normalized.icuSynced = true;
+        normalized.icuId = made?.id ?? null;
       } catch (err) {
         console.warn('[ICU sync] single event failed:', err.message);
       }
@@ -586,6 +589,11 @@ export default function App() {
 
   const handleRemovePlannedEvent = useCallback(async (eventId) => {
     if (!eventId) return;
+    const gone = (await persistence.getPlannedEvents() || []).find(e => e.id === eventId);
+    if (gone?.icuId && intervalsService.isConfigured()) {
+      await intervalsService.deleteEvent(gone.icuId).catch(err => console.warn('[ICU sync] delete failed:', err.message));
+      setEvents(es => es.filter(e => String(e.id) !== String(gone.icuId)));
+    }
     const next = await persistence.removePlannedEvent(eventId);
     setPlannedEvents(next);
   }, []);
@@ -924,6 +932,7 @@ export default function App() {
             plannedEvents={plannedEvents}
             powerCurve={powerCurve}
             recentCurve={recentCurve}
+            yearCurve={yearCurve}
             loading={loading}
             onOpenSettings={() => setView(VIEWS.SETTINGS)}
             onUpdateFtp={handleUpdateFtp}
@@ -1006,13 +1015,13 @@ export default function App() {
         return <WeeklyLoad activities={activities} loading={loading} />;
       case VIEWS.CALENDAR:
         return (
-          <MyCalendar activities={activities} hiddenRides={hiddenRides} events={events} plannedEvents={plannedEvents}
+          <MyCalendar wellness={wellness} recentCurve={recentCurve} yearCurve={yearCurve} activities={activities} hiddenRides={hiddenRides} events={events} plannedEvents={plannedEvents}
             onOpenRide={(id) => { setRideId(id); setView(VIEWS.WORKOUT_ANALYSIS); }}
             onRemovePlannedEvent={handleRemovePlannedEvent} onAdd={() => setView(VIEWS.WORKOUT_BUILDER)} />
         );
       case VIEWS.TRAINING:
         return (
-          <MyTraining activities={activities} wellness={wellness} events={events} plannedEvents={plannedEvents} loading={loading}
+          <MyTraining recentCurve={recentCurve} yearCurve={yearCurve} athlete={effectiveAthlete} onAddRace={handleAddPlannedEvent} activities={activities} wellness={wellness} events={events} plannedEvents={plannedEvents} loading={loading}
             more={[['Dernière sortie', VIEWS.WORKOUT_ANALYSIS], ['Toutes les sorties', VIEWS.ACTIVITIES], ['Courbe de forme', VIEWS.PMC], ['Bilan complet', VIEWS.DASHBOARD]]
               .map(([label, id]) => [label, () => { setRideId(null); setView(id); }])} />
         );
