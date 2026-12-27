@@ -3497,3 +3497,7 @@ details.today-plan-edit[open] > summary { margin-bottom: 8px; }
 .learned ul { list-style: none; margin: 0; padding: 0; }
 .learned li { padding: 11px 0; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.5; color: var(--text-1); }
 .learned li:first-child { border-top: 0; } .learned li b { display: block; color: var(--text-0); } .learned li b::first-letter { text-transform: uppercase; } .learned a { color: inherit; }
+
+.season-choices { margin: 14px 0 6px; } .season-choices h3 { font-size: 16px; margin: 0 0 4px; }
+.season-choices ul { list-style: none; margin: 0; padding: 0; } .season .season-choices li { grid-template-columns: 58px minmax(0, 1fr); }
+.season-choices li.is-no b { color: var(--text-1); } .season-choices li .season-link { font-size: 14px; }
