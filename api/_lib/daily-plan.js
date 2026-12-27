@@ -1961,6 +1961,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _coachEngine__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(6);
 /* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(7);
 /* harmony import */ var _learn__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(9);
+/* harmony import */ var _personal__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(10);
 /**
  * The plan, built from the athlete's own data. No fixed week, no LLM:
  *   races       → which season it is, when to ease off, when to break;
@@ -1969,6 +1970,7 @@ __webpack_require__.r(__webpack_exports__);
  *   what was held or missed → the level of the next session (rideFeedbackRules).
  * Anything assumed is listed in `assumptions`, never hidden.
  */
+
 
 
 
@@ -2124,8 +2126,9 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
   const w = wellness.filter(x => x?.id && x.id < today).sort((a, b) => a.id.localeCompare(b.id)).pop();
   const ctl = (0,_number__WEBPACK_IMPORTED_MODULE_1__.num)(w?.icu_ctl ?? w?.ctl) || habits.recent / 7 || 30;
   const hold = ctl * 7;
-  const weakest = power.length >= 3 ? power.reduce((b, p) => (p.pct < b.pct ? p : b)) : null;
-  const weak = weakest && weakest.pct < 93 ? { 5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold' }[weakest.secs] : null;
+  const point = (0,_personal__WEBPACK_IMPORTED_MODULE_3__.weakPoint)(power, activities, today); const { weakest } = point;
+  if (point.reason === 'unmeasured' && power.length) assumptions.push(`Depuis 6 semaines, ${point.measured} de tes ${point.rides} sorties ont la puissance : c’est trop peu pour trouver un point faible. Le plan suit les besoins de ta discipline.`);
+  const weak = weakest ? { 5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold' }[weakest.secs] : null;
   // Measured response to past blocks (responderProfile): more or less volume, intensity, rest than most.
   const resp = { volume: responder?.volume || 0, intensity: responder?.intensity || 0, rest: responder?.rest || 0 };
   const level0 = clamp((ctl < 40 ? 1 : ctl < 70 ? 2 : 3) + resp.intensity, 1, 4);
@@ -2218,7 +2221,7 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
         : kind === 'break' ? 'Quelques sprints dans du facile suffisent à garder ta puissance pendant la coupure.'
         : f === 'durability' ? 'Des efforts quand tu es déjà fatigué, comme en fin de course.'
         : f === course?.raceProfile?.demand ? `Le parcours de ${course.name || course.title} demande des ${FOCUS_TEXT[f]}.`
-        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.${weakest.pct < 85 ? ' Un écart pareil peut aussi venir d’un manque d’efforts à fond récents.' : ''}`
+        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.`
           : ph.season === 'cx' ? 'Le cyclo-cross se joue sur les départs et les relances.' : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
     });
 
@@ -2447,7 +2450,8 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   mondayOf: () => (/* binding */ mondayOf),
 /* harmony export */   powerNow: () => (/* binding */ powerNow),
 /* harmony export */   readTraining: () => (/* binding */ readTraining),
-/* harmony export */   wattsOf: () => (/* binding */ wattsOf)
+/* harmony export */   wattsOf: () => (/* binding */ wattsOf),
+/* harmony export */   weakPoint: () => (/* binding */ weakPoint)
 /* harmony export */ });
 /* harmony import */ var _coachEngine__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(6);
 /* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(7);
@@ -2497,6 +2501,23 @@ function powerNow(curves) {
   }).filter(Boolean);
 }
 
+/**
+ * The duration where this athlete is behind, or null with the reason. Best efforts of six weeks can
+ * only be compared with a year when most rides were measured, and a drop everywhere is lost fitness,
+ * not a weak point.
+ */
+function weakPoint(power, activities = [], today) {
+  const rides = activities.filter(a => dayKey(a) <= today && dayKey(a) >= addDays(today, -41) && isRide(a) && minutesOf(a) >= 20);
+  const measured = rides.filter(a => wattsOf(a)).length;
+  const base = { rides: rides.length, measured };
+  if (rides.length && measured < rides.length / 2) return { ...base, weakest: null, reason: 'unmeasured' };
+  if (power.length < 3) return { ...base, weakest: null, reason: 'none' };
+  const w = power.reduce((b, p) => (p.pct < b.pct ? p : b));
+  if (w.pct >= 93) return { ...base, weakest: null, reason: 'none' };
+  const others = median(power.filter(p => p !== w).map(p => p.pct));
+  return others - w.pct >= 6 ? { ...base, weakest: w, reason: null } : { ...base, weakest: null, reason: 'general' };
+}
+
 function readTraining({ activities = [], wellness = [], curves = null, today }) {
   const acts = activities.filter(a => dayKey(a) && dayKey(a) <= today);
   const between = (from, to) => acts.filter(a => dayKey(a) >= from && dayKey(a) <= to);
@@ -2540,7 +2561,7 @@ function readTraining({ activities = [], wellness = [], curves = null, today }) 
   const restHr = hrNow.length >= 3 && hrBase.length >= 14 ? { now: Math.round(avg(hrNow)), base: Math.round(avg(hrBase)) } : null;
 
   const power = powerNow(curves);
-  const weakest = power.length >= 3 ? power.reduce((b, p) => (p.pct < b.pct ? p : b)) : null;
+  const weak = weakPoint(power, acts, today); const { weakest } = weak;
   // By definition a weekly load of 7 × fitness keeps fitness where it is.
   const hold = fitness ? fitness.now * 7 : null;
 
@@ -2559,7 +2580,10 @@ function readTraining({ activities = [], wellness = [], curves = null, today }) 
     const lo = Math.round((hold * 1.05) / 10) * 10; const hi = Math.round((hold * 1.15) / 10) * 10;
     todo.push({ title: `Vise ${lo} à ${hi} de charge par semaine`, text: `${Math.round(hold / 10) * 10} suffit à garder ta condition, un peu plus la fait remonter sans à-coup. Baisse avant une course importante.` });
   }
-  if (weakest && weakest.pct < 93) {
+  if (weak.reason === 'unmeasured' && power.length) {
+    todo.push({ title: 'Roule avec le capteur de puissance', text: `Depuis 6 semaines, ${weak.measured} de tes ${weak.rides} sorties ont la puissance. Garde-le au moins pour les séances dures : sans lui, l’app ne peut pas dire ce que tu dois travailler.` });
+  }
+  if (weakest) {
     todo.push({ title: `Travaille ${weakest.what}`, text: `${weakest.now} W en ce moment, ${weakest.best} W au mieux sur un an (${weakest.pct} %). Par exemple : ${weakest.work}.` });
   }
   if (now.long === 0 && before.long > 0) {

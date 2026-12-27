@@ -8,7 +8,7 @@ const add = (k, n) => { const d = new Date(`${k}T12:00:00Z`); d.setUTCDate(d.get
 const DAYS = { 1: 90, 2: 60, 3: 90, 5: 180, 6: 75 }; // Tue Wed Thu Sat Sun
 const history = (scale = 1, map = DAYS) => Array.from({ length: 119 }, (_, i) => add(T, -(i + 1))).flatMap(day => {
   const w = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
-  return map[w] ? [{ id: day, type: 'Ride', start_date_local: `${day}T10:00:00`, moving_time: map[w] * 60, icu_training_load: Math.round(map[w] * 0.8 * scale), icu_intensity: 68 }] : [];
+  return map[w] ? [{ id: day, type: 'Ride', start_date_local: `${day}T10:00:00`, moving_time: map[w] * 60, icu_training_load: Math.round(map[w] * 0.8 * scale), icu_intensity: 68, icu_weighted_avg_watts: 200 }] : [];
 });
 const wellness = Array.from({ length: 60 }, (_, i) => ({ id: add(T, -(i + 1)), ctl: 56, atl: 55 }));
 const race = (date, name, o = {}) => ({ id: name, kind: 'race', name, start_date_local: `${date}T00:00:00`, discipline: 'cx', priority: 'B', ...o });

@@ -44,6 +44,23 @@ export function powerNow(curves) {
   }).filter(Boolean);
 }
 
+/**
+ * The duration where this athlete is behind, or null with the reason. Best efforts of six weeks can
+ * only be compared with a year when most rides were measured, and a drop everywhere is lost fitness,
+ * not a weak point.
+ */
+export function weakPoint(power, activities = [], today) {
+  const rides = activities.filter(a => dayKey(a) <= today && dayKey(a) >= addDays(today, -41) && isRide(a) && minutesOf(a) >= 20);
+  const measured = rides.filter(a => wattsOf(a)).length;
+  const base = { rides: rides.length, measured };
+  if (rides.length && measured < rides.length / 2) return { ...base, weakest: null, reason: 'unmeasured' };
+  if (power.length < 3) return { ...base, weakest: null, reason: 'none' };
+  const w = power.reduce((b, p) => (p.pct < b.pct ? p : b));
+  if (w.pct >= 93) return { ...base, weakest: null, reason: 'none' };
+  const others = median(power.filter(p => p !== w).map(p => p.pct));
+  return others - w.pct >= 6 ? { ...base, weakest: w, reason: null } : { ...base, weakest: null, reason: 'general' };
+}
+
 export function readTraining({ activities = [], wellness = [], curves = null, today }) {
   const acts = activities.filter(a => dayKey(a) && dayKey(a) <= today);
   const between = (from, to) => acts.filter(a => dayKey(a) >= from && dayKey(a) <= to);
@@ -87,7 +104,7 @@ export function readTraining({ activities = [], wellness = [], curves = null, to
   const restHr = hrNow.length >= 3 && hrBase.length >= 14 ? { now: Math.round(avg(hrNow)), base: Math.round(avg(hrBase)) } : null;
 
   const power = powerNow(curves);
-  const weakest = power.length >= 3 ? power.reduce((b, p) => (p.pct < b.pct ? p : b)) : null;
+  const weak = weakPoint(power, acts, today); const { weakest } = weak;
   // By definition a weekly load of 7 × fitness keeps fitness where it is.
   const hold = fitness ? fitness.now * 7 : null;
 
@@ -106,7 +123,10 @@ export function readTraining({ activities = [], wellness = [], curves = null, to
     const lo = Math.round((hold * 1.05) / 10) * 10; const hi = Math.round((hold * 1.15) / 10) * 10;
     todo.push({ title: `Vise ${lo} à ${hi} de charge par semaine`, text: `${Math.round(hold / 10) * 10} suffit à garder ta condition, un peu plus la fait remonter sans à-coup. Baisse avant une course importante.` });
   }
-  if (weakest && weakest.pct < 93) {
+  if (weak.reason === 'unmeasured' && power.length) {
+    todo.push({ title: 'Roule avec le capteur de puissance', text: `Depuis 6 semaines, ${weak.measured} de tes ${weak.rides} sorties ont la puissance. Garde-le au moins pour les séances dures : sans lui, l’app ne peut pas dire ce que tu dois travailler.` });
+  }
+  if (weakest) {
     todo.push({ title: `Travaille ${weakest.what}`, text: `${weakest.now} W en ce moment, ${weakest.best} W au mieux sur un an (${weakest.pct} %). Par exemple : ${weakest.work}.` });
   }
   if (now.long === 0 && before.long > 0) {

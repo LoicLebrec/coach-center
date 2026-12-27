@@ -51,7 +51,7 @@ test('signals recover a known effect and stay silent without data', () => {
 });
 
 /* the plan */
-const hist = (T) => Array.from({ length: 119 }, (_, i) => add(T, -(i + 1))).flatMap(day => { const w = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7; const m = { 1: 90, 2: 60, 3: 90, 5: 180, 6: 75 }[w]; return m ? [{ id: day, type: 'Ride', start_date_local: `${day}T10:00:00`, moving_time: m * 60, icu_training_load: m * 0.8, icu_intensity: 68 }] : []; });
+const hist = (T) => Array.from({ length: 119 }, (_, i) => add(T, -(i + 1))).flatMap(day => { const w = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7; const m = { 1: 90, 2: 60, 3: 90, 5: 180, 6: 75 }[w]; return m ? [{ id: day, type: 'Ride', start_date_local: `${day}T10:00:00`, moving_time: m * 60, icu_training_load: m * 0.8, icu_intensity: 68, icu_weighted_avg_watts: 200 }] : []; });
 const race = (date, c = 'RACE_B') => ({ id: date, category: c, name: `R${date}`, discipline: 'cx', start_date_local: `${date}T00:00:00` });
 const run = (T, o = {}) => autoPlan({ activities: hist(T), wellness: Array.from({ length: 60 }, (_, i) => ({ id: add(T, -(i + 1)), ctl: 60, atl: 58 })), events: [race('2027-01-31', 'RACE_A')], today: T, weeks: 10, ...o });
 test('one concentrated block in construction, then an easy week, and the same plan seen from inside it', () => {
