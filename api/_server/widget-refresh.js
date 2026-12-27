@@ -6,7 +6,7 @@
 const axios = require('axios');
 const { get, run, all } = require('./db');
 const { decrypt } = require('./crypto');
-const { profileFromData, weekRanges, computeDay, buildSnapshot, buildOutlook, watchAhead, restoreEvents } = require('../_lib/daily-plan');
+const { curveRanges, profileFromData, weekRanges, computeDay, buildSnapshot, buildOutlook, watchAhead, restoreEvents } = require('../_lib/daily-plan');
 const { coachEvents, syncToday, syncAhead } = require('./watch');
 
 const ICU = 'https://intervals.icu/api/v1';
@@ -42,7 +42,7 @@ async function fetchIntervals(athleteId, apiKey, today) {
     q(`/athlete/${athleteId}/events`, { oldest: shift(-90), newest: shift(200) }),
     q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', start: '2010-01-01', end: today }),
     q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: '42d' }),
-    q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: '1y' }),
+    q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: curveRanges(today).join(',') }),
   ]);
   if (wellness.status === 'rejected' && activities.status === 'rejected') {
     throw new Error(`Intervals.icu: ${wellness.reason?.response?.status || wellness.reason?.message}`);
@@ -108,12 +108,13 @@ async function refreshUser(userId, { force = false } = {}) {
       today,
     };
     const day = computeDay(input);
-    const snapshot = buildSnapshot(day, { ftp: athlete.icu_ftp, source: 'server' });
+    const outlook = buildOutlook({ ...input, weaknesses: day.weaknesses, weeks: 2 });
+    const snapshot = buildSnapshot(day, { ftp: athlete.icu_ftp, source: 'server', outlook, activities: data.activities });
     let watch = { status: 'error' };
     try {
       if (data.eventsOk) watch = await syncToday({ userId, call: icuCall(creds.athlete_id, apiKey), day, events: data.events, rows, activities: data.activities });
       // The days after too, so the week is on the watch without opening the app.
-      if (data.eventsOk) await syncAhead({ userId, call: icuCall(creds.athlete_id, apiKey), ahead: watchAhead(buildOutlook({ ...input, weaknesses: day.weaknesses, weeks: 2 }), today), today, events: data.events, rows });
+      if (data.eventsOk) await syncAhead({ userId, call: icuCall(creds.athlete_id, apiKey), ahead: watchAhead(outlook, today), today, events: data.events, rows });
     } catch (err) { watch = { status: 'error', error: err.message }; }
     snapshot.watch = { ...watch, at: new Date().toISOString() };
     await run('UPDATE widget_snapshots SET data = ?, source = ?, updated_at = NOW() WHERE user_id = ?', [JSON.stringify(snapshot), 'server', userId]);
@@ -123,6 +124,19 @@ async function refreshUser(userId, { force = false } = {}) {
     await run('UPDATE widget_intervals SET last_run_at = NOW(), last_status = ?, last_error = ? WHERE user_id = ?', ['error', String(err.message).slice(0, 500), userId]);
     return { userId, status: 'error', error: err.message };
   }
+}
+
+/** The widget asks every half hour: read the rides again at most once an hour, in the daytime. */
+async function refreshIfOld(userId) {
+  const row = await get('SELECT context, updated_at FROM widget_snapshots WHERE user_id = ?', [userId]);
+  const old = new Date(Date.now() - 55 * 60000);
+  if (row?.updated_at && new Date(row.updated_at) > old) return null;
+  const tz = row?.context ? JSON.parse(row.context).tz : null;
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: tz || 'Europe/Paris' }).format(new Date()));
+  if (hour < 5) return null;
+  // One claim at a time, so that two requests never write the calendar together.
+  const claim = await run('UPDATE widget_intervals SET last_run_at = NOW() WHERE user_id = ? AND (last_run_at IS NULL OR last_run_at < ?)', [userId, old]);
+  return claim.changes ? refreshUser(userId, { force: true }) : null;
 }
 
 async function refreshAllUsers() {
@@ -147,7 +161,7 @@ async function readForApp(userId, { oldest, newest, until }) {
     call('get', '/events', { oldest, newest: until }),
     soft(call('get', '/power-curves', { type: 'Ride', start: '2010-01-01', end: newest })),
     soft(call('get', '/power-curves', { type: 'Ride', curves: '42d' })),
-    soft(call('get', '/power-curves', { type: 'Ride', curves: '1y' })),
+    soft(call('get', '/power-curves', { type: 'Ride', curves: curveRanges(newest).join(',') })),
     coachEvents(userId),
   ]);
   return { wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEvents: coachEventRows };
@@ -166,4 +180,4 @@ async function responseFor(userId) {
   return profileFromData(activities || [], curves);
 }
 
-module.exports = { responseFor, readForApp, icuCall, refreshUser, refreshAllUsers, dayInZone };
+module.exports = { responseFor, readForApp, icuCall, refreshUser, refreshIfOld, refreshAllUsers, dayInZone };

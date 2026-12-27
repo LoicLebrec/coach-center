@@ -4,6 +4,7 @@
  */
 import { zoneSplit, isHardActivity, parsePowerCurve } from './coachEngine';
 import { num } from './number';
+import { powerGap } from './powerReading';
 
 const RIDE = /ride|cycl|bike|velo/i;
 const keyOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -61,7 +62,7 @@ export function weakPoint(power, activities = [], today) {
   return others - w.pct >= 6 ? { ...base, weakest: w, reason: null } : { ...base, weakest: null, reason: 'general' };
 }
 
-export function readTraining({ activities = [], wellness = [], curves = null, today }) {
+export function readTraining({ activities = [], wellness = [], curves = null, reading = null, today }) {
   const acts = activities.filter(a => dayKey(a) && dayKey(a) <= today);
   const between = (from, to) => acts.filter(a => dayKey(a) >= from && dayKey(a) <= to);
 
@@ -104,11 +105,15 @@ export function readTraining({ activities = [], wellness = [], curves = null, to
   const restHr = hrNow.length >= 3 && hrBase.length >= 14 ? { now: Math.round(avg(hrNow)), base: Math.round(avg(hrBase)) } : null;
 
   const power = powerNow(curves);
-  const weak = weakPoint(power, acts, today); const { weakest } = weak;
+  // The full curve when it is there: each duration against its usual level, not against one record.
+  const gap = powerGap(reading); const g = gap?.weakest;
+  const weak = gap ? { reason: reading.thin ? 'unmeasured' : null, measured: reading.cover.measured, rides: reading.cover.rides, weakest: g ? { ...DURATIONS.find(d => d.secs === g.secs), now: g.judged, best: g.usual, pct: g.pct } : null } : weakPoint(power, acts, today);
+  const { weakest } = weak; const long = reading?.rows.find(r => r.secs === 1200);
   // By definition a weekly load of 7 × fitness keeps fitness where it is.
   const hold = fitness ? fitness.now * 7 : null;
 
   const headline = !fitness ? null
+    : fitness.drop >= 15 && ['same', 'up'].includes(long?.state) ? 'Tu roules moins qu’à ton pic, mais tes watts longs tiennent.'
     : fitness.drop >= 15 ? `Tu es ${fitness.drop} % sous ta meilleure condition des 90 derniers jours.`
       : fitness.drop <= 3 ? 'Tu es à ta meilleure condition des 90 derniers jours.'
         : 'Tu es proche de ta meilleure condition des 90 derniers jours.';
@@ -127,7 +132,7 @@ export function readTraining({ activities = [], wellness = [], curves = null, to
     todo.push({ title: 'Roule avec le capteur de puissance', text: `Depuis 6 semaines, ${weak.measured} de tes ${weak.rides} sorties ont la puissance. Garde-le au moins pour les séances dures : sans lui, l’app ne peut pas dire ce que tu dois travailler.` });
   }
   if (weakest) {
-    todo.push({ title: `Travaille ${weakest.what}`, text: `${weakest.now} W en ce moment, ${weakest.best} W au mieux sur un an (${weakest.pct} %). Par exemple : ${weakest.work}.` });
+    todo.push({ title: `Travaille ${weakest.what}`, text: `${weakest.now} W en ce moment, ${weakest.best} W ${gap ? 'd’habitude' : 'au mieux sur un an'} (${weakest.pct} %). Par exemple : ${weakest.work}.` });
   }
   if (now.long === 0 && before.long > 0) {
     todo.push({ title: 'Remets une sortie longue', text: `Aucune sortie de 2 h ou plus depuis 4 semaines, contre ${before.long} sur les 4 précédentes.` });

@@ -98,7 +98,7 @@ export default function WidgetSettings() {
       <div className="settings-section-title">Widget iPhone &amp; app installée</div>
       <div className="settings-section-desc">
         La séance du jour (adaptée à tes données) sur l’écran d’accueil, l’écran verrouillé ou la barre GNOME.
-        L’app envoie un résumé à chaque ouverture, le serveur le recalcule chaque matin ; les widgets le relisent toutes les ~30 min.
+        Une fois la séance faite, il montre celle de demain. Le serveur relit tes sorties toutes les heures environ, et l’iPhone choisit quand rafraîchir le widget.
       </div>
 
       <div style={box}>
@@ -119,6 +119,7 @@ export default function WidgetSettings() {
             b. Copie le script ci-dessous → Scriptable → <em>+</em> → colle → nomme-le « Coach Center ».<br />
             c. Appui long sur l’écran d’accueil → <em>+</em> → Scriptable → taille petite, moyenne ou grande →
             touche le widget → <em>Script</em> : Coach Center.<br />
+            Déjà installé avant le 28 décembre 2026 ? Ouvre ton script dans Scriptable, efface tout et colle la nouvelle version.<br />
             d. Écran verrouillé : même chose avec un widget Scriptable rectangulaire, rond ou en ligne.
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>

@@ -16,12 +16,14 @@ import { num } from './number';
 import { autoPlan, priorityOf } from './autoPlan';
 import { powerNow } from './personal';
 import { readSleep } from './sleep';
+import { readPower } from './powerReading';
 import { chooseRaces, restWeeks, weekendAdvice } from './raceChoice';
 import { ZONE_PCT, personalTargets, recentEftp } from './targets';
 import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
 
 export { ZONE_PCT, groupSets, sessionText };
 export { profileFromData, weekRanges, weeklyHistory } from './responderProfile';
+export { curveRanges } from './powerReading';
 export const TYPE_LABELS = {
   recovery: 'Récupération', endurance: 'Endurance', durability: 'Durabilité', tempo: 'Tempo', force: 'Force',
   sweetspot: 'Sous le seuil', threshold: 'Seuil', vo2: 'VO2 max', anaerobic: 'Anaérobie',
@@ -384,7 +386,7 @@ export function withRaceChoice({ plannedEvents = [], events = [], activities = [
 export function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, checkin, choice = null, today, weeks = 4 }) {
   const c = choice || withRaceChoice({ plannedEvents, events, activities, wellness, checkin, season, responder, availability, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
-  const plan = autoPlan({ activities, wellness, events: mergeCalendar(c.plannedEvents, c.events), skipped: c.skipped, availability, power: powerNow(both), responder, shock: season?.shock === true, today, weeks });
+  const plan = autoPlan({ activities, wellness, events: mergeCalendar(c.plannedEvents, c.events), skipped: c.skipped, availability, power: powerNow(both), reading: readPower({ yearCurve, activities }), responder, shock: season?.shock === true, today, weeks });
   return { ...plan, choices: c.choices, weekends: c.weekends };
 }
 
@@ -487,7 +489,7 @@ export function computeDay({
   // checkin.minutes is the pre-availability way of saying "short on time today".
   const timeCap = [avail ? null : checkin.minutes, num(avail?.minutes)].filter(Boolean);
   const ftp = num(athlete?.icu_ftp) || num(athlete?.ftp) || null;
-  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve });
+  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve, reading: readPower({ yearCurve, activities }) });
   const adapted = cal.race || base.rest ? null : adaptWorkout(base, readiness.level, timeCap.length ? Math.min(...timeCap) : null, seasonState.phase);
   const strengthKind = week.find(d => d.date === today)?.strength || null;
   const strength = cal.race ? null : adaptStrength(strengthKind, strengthLevel(seasonState), readiness.level);
@@ -519,7 +521,7 @@ export function buildOutlook({ season, plannedEvents = [], events = [], weakness
   const overrides = season?.dayOverrides || {};
   const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, choice, today, weeks }) : null;
   const ftp = num(athlete?.icu_ftp) || num(athlete?.ftp) || null;
-  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve });
+  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve, reading: readPower({ yearCurve, activities }) });
   const mine = (bs) => bs.map(b => ({ ...b, label: blockLabel(b), pct: b.pct || targets.zones[b.zone] }));
 
   return Array.from({ length: weeks }, (_, w) => {
@@ -601,7 +603,25 @@ export function watchWorkout(day) {
 }
 
 /** Compact JSON for the widgets (iOS Scriptable, GNOME extension). */
-export function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
+/** « 9×(30 s / 15 s), 30 s, 3 min, 9×… » reads as « 3 séries de 10×30 s ». */
+function compactSets(groups) {
+  const same = (a, b) => a && b && a.durationMin === b.durationMin && a.zone === b.zone;
+  const g = [];
+  for (let i = 0; i < groups.length; i++) {
+    const a = groups[i]; const last = groups[i + 1];
+    if (a.n > 1 && last?.n === 1 && last.steps.length === 1 && same(last.steps[0], a.steps[0])) { g.push({ ...a, n: a.n + 1 }); i++; } else g.push(a);
+  }
+  const key = (x) => JSON.stringify([x.n, x.steps.map(s => [s.durationMin, s.zone, s.pct])]);
+  const out = [];
+  for (let i = 0; i < g.length; i++) {
+    let sets = 1; let j = i;
+    while (g[i].n > 1 && g[j + 1]?.n === 1 && isRest(g[j + 1].steps[0]) && g[j + 2] && key(g[j + 2]) === key(g[i])) { sets++; j += 2; }
+    out.push({ ...g[i], sets }); i = j;
+  }
+  return out;
+}
+
+export function buildSnapshot(day, { ftp = null, source = 'app', outlook = [], activities = [] } = {}) {
   const { cal, base, adapted, strength, readiness, analysis, week, physio, seasonState, form, level, phaseInfo, changes, cycle } = day;
   const wattsFor = (b) => {
     const pct = b.pct || ZONE_PCT[b.zone];
@@ -610,6 +630,18 @@ export function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
     const [lo, hi] = pct.map(p => Math.round(ftp * p / 100));
     return lo === hi ? ` ${lo} W` : ` ${lo}-${hi} W`;
   };
+  const linesOf = (blocks) => compactSets(groupSets(blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || ''))).slice(0, 5).map(({ n, steps, sets = 1 }) => (n > 1
+    ? `${sets > 1 ? `${sets} séries de ` : ''}${n}×${steps.filter(b => !isRest(b)).map(b => `${fmtDur(b.durationMin)}${wattsFor(b)}`).join(' + ')}${steps.some(isRest) ? ` / ${fmtDur(steps.find(isRest).durationMin)} facile` : ''}`
+    : `${fmtDur(steps[0].durationMin)}${wattsFor(steps[0])} ${steps[0].label}`));
+  // Already ridden: the widget says so and shows what comes next.
+  const rides = activities.filter(a => dayOf(a) === day.today && /ride/i.test(a.type || '') && (num(a.moving_time) || 0) >= 1200);
+  const done = rides.length ? { minutes: Math.round(rides.reduce((t, a) => t + num(a.moving_time), 0) / 60), load: Math.round(rides.reduce((t, a) => t + (num(a.icu_training_load) || 0), 0)) } : null;
+  const end = new Date(`${day.today}T12:00:00`); end.setDate(end.getDate() + 7);
+  const days = outlook.flatMap(w => w.days).filter(d => d.date > day.today && d.date <= localDayKey(end)).map(d => ({
+    date: d.date, kind: d.type === 'race' ? 'race' : d.type === 'rest' ? 'rest' : 'workout', title: d.type === 'rest' ? 'Repos' : d.title || TYPE_LABELS[d.type],
+    type: TYPE_LABELS[d.type] || d.type, minutes: d.minutes || 0, ...(d.blocks?.length && !['rest', 'race'].includes(d.type) ? { lines: linesOf(d.blocks).slice(0, 3), zones: d.blocks.map(b => [b.zone, Number(b.durationMin) || 0]) } : {}),
+  }));
+  const we = (day.weekends || []).find(w => w.date >= day.today);
   let session = null;
   if (cal.race) session = { kind: 'race', title: cal.race.name || cal.race.title || 'Course' };
   else if (base.rest) session = { kind: 'rest', title: 'Repos' };
@@ -621,9 +653,7 @@ export function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
       type: TYPE_LABELS[adapted.trainingType] || adapted.trainingType,
       minutes: adapted.minutes,
       tss: estimateTss(adapted.blocks),
-      lines: groupSets(adapted.blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || '')).slice(0, 5).map(({ n, steps }) => (n > 1
-        ? `${n}×${steps.filter(b => !isRest(b)).map(b => `${fmtDur(b.durationMin)}${wattsFor(b)}`).join(' + ')}${steps.some(isRest) ? ` / ${fmtDur(steps.find(isRest).durationMin)} facile` : ''}`
-        : `${fmtDur(steps[0].durationMin)}${wattsFor(steps[0])} ${steps[0].label}`)),
+      lines: linesOf(adapted.blocks),
       zones: adapted.blocks.map(b => [b.zone, Number(b.durationMin) || 0]),
       changes: [...(base.dataChanges || []).map(c => c.text), ...changes],
     };
@@ -638,7 +668,8 @@ export function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
     form: { tsb: physio.tsb != null ? Math.round(physio.tsb) : null, ctl: physio.ctl != null ? Math.round(physio.ctl) : null, label: form.label, tone: form.tone },
     readiness: { score: readiness.score, title: level.title, tone: level.tone },
     load: { done: analysis.week.doneTss, target: analysis.week.weekTarget },
-    session,
+    session, done, days,
+    weekend: we ? { date: we.date, go: we.go, best: !!we.best, race: we.race || null } : null,
     strength: strength ? { title: strength.title, minutes: strength.minutes } : null,
     week: week.map(d => ({ date: d.date, type: d.type === 'rest' ? 'Repos' : TYPE_LABELS[d.type], minutes: d.minutes, strength: !!d.strength })),
     nextRace: cal.nextRace ? { name: cal.nextRace.name || cal.nextRace.title || 'Course', days: cal.nextRaceDays } : null,

@@ -6,6 +6,7 @@
 import { intervalsService } from './intervals';
 import { backendService } from './backend-api';
 import { restoreEvents } from './dailyPlan';
+import { curveRanges } from './powerReading';
 
 export const within = (promise, ms, what) => new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error(`${what} ne répond pas`)), ms);
@@ -22,7 +23,7 @@ async function direct({ oldest, newest, until }) {
     intervalsService.getEvents(oldest, until),
     soft(within(intervalsService.getPowerCurve('Ride'), 8000, 'La courbe de puissance')),
     soft(within(intervalsService.getPowerCurves(['42d']), 8000, 'La courbe de puissance')),
-    soft(within(intervalsService.getPowerCurves(['1y']), 8000, 'La courbe de puissance')),
+    soft(within(intervalsService.getPowerCurves(curveRanges(newest)), 8000, 'La courbe de puissance')),
     signedIn ? backendService.getCoachEvents() : [],
   ]);
   return { wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEvents };

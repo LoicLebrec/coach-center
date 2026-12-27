@@ -6,28 +6,24 @@
  * The template avoids backticks and "${" so it can live in a String.raw literal.
  */
 
-const TEMPLATE = String.raw`// Coach Center — widget iPhone (Scriptable)
+const TEMPLATE = String.raw`// Coach Center — widget iPhone (Scriptable), version 2
 // Petit, moyen, grand + écran verrouillé.
 const FEED = "__FEED_URL__";
 const APP = "__APP_URL__";
 
+const dyn = (light, dark) => Color.dynamic(new Color(light), new Color(dark));
 const C = {
-  bg: new Color("#0f1318"), card: new Color("#1a2029"), text: new Color("#f1f5f9"),
-  muted: new Color("#94a3b8"), orange: new Color("#f97316"),
+  bg: dyn("#fbfcf3", "#14201a"), text: dyn("#1b2e22", "#f0f4e6"), muted: dyn("#5d6e60", "#a9b8a6"),
+  line: dyn("#d9e2b5", "#2c3d33"), green: dyn("#437821", "#9ccc65"), orange: dyn("#b8421a", "#ff9a6b"),
 };
-const TONE = {
-  green: "#22c55e", yellow: "#eab308", orange: "#f97316", red: "#ef4444",
-  blue: "#3b82f6", muted: "#94a3b8", default: "#f1f5f9",
-};
-const ZC = { Z1: "#94a3b8", Z2: "#22c55e", Z3: "#eab308", Z4: "#f97316", Z5: "#ef4444", Z6: "#dc2626", Z7: "#a855f7" };
-const tone = (t) => new Color(TONE[t] || TONE.default);
+const ZC = { Z1: "#a9b8a6", Z2: "#6fa544", Z3: "#d9b02c", Z4: "#e88a2c", Z5: "#e35d2c", Z6: "#c0392b", Z7: "#8e44ad" };
 
 async function load() {
   const fm = FileManager.local();
   const cache = fm.joinPath(fm.cacheDirectory(), "coach-center-widget.json");
   try {
     const r = new Request(FEED);
-    r.timeoutInterval = 10;
+    r.timeoutInterval = 20;
     const j = await r.loadJSON();
     if (j && j.snapshot) {
       fm.writeString(cache, JSON.stringify(j));
@@ -40,20 +36,22 @@ async function load() {
   return null;
 }
 
-function todayKey() {
+function dayKey(add) {
   const d = new Date();
+  d.setDate(d.getDate() + (add || 0));
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
+const noon = (k) => new Date(k + "T12:00:00");
+const dayName = (k) => ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."][noon(k).getDay()];
+const hm = (m) => !m ? "" : m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "");
 
-// If the app was not opened today, fall back to today's entry of the week plan.
-function resolveToday(s) {
-  if (!s) return null;
-  const t = todayKey();
-  if (s.date === t) return { fresh: true, session: s.session };
-  const d = (s.week || []).find(x => x.date === t);
-  if (!d) return { fresh: false, session: null };
-  if (d.type === "Repos") return { fresh: false, session: { kind: "rest", title: "Repos" } };
-  return { fresh: false, session: { kind: "plan", title: d.type, type: d.type, minutes: d.minutes } };
+// The plan holds the coming week, so the right day shows even before the morning update.
+function resolve(s) {
+  if (!s) return {};
+  const t = dayKey(0);
+  const days = s.days || [];
+  const today = s.date === t ? s.session : days.find(d => d.date === t);
+  return { today: today || null, done: s.date === t ? s.done : null, next: days.find(d => d.date === dayKey(1)) || null, after: days.filter(d => d.date > t) };
 }
 
 function zoneBar(zones, w, h) {
@@ -66,7 +64,7 @@ function zoneBar(zones, w, h) {
   for (const z of zones) {
     const bw = (z[1] / total) * w;
     const n = parseInt(String(z[0]).slice(1), 10) || 2;
-    const bh = h * Math.min(1, 0.3 + n * 0.1);
+    const bh = h * Math.min(1, 0.25 + n * 0.125);
     dc.setFillColor(new Color(ZC[z[0]] || ZC.Z2));
     dc.fillRect(new Rect(x, h - bh, Math.max(bw - 0.6, 0.6), bh));
     x += bw;
@@ -74,65 +72,42 @@ function zoneBar(zones, w, h) {
   return dc.getImage();
 }
 
-function text(stack, str, size, color, bold) {
+function text(stack, str, size, color, weight, lines) {
   const t = stack.addText(String(str));
-  t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size);
+  t.font = weight === "bold" ? Font.boldSystemFont(size) : weight === "semi" ? Font.semiboldSystemFont(size) : Font.systemFont(size);
   t.textColor = color || C.text;
+  t.lineLimit = lines || 1;
+  t.minimumScaleFactor = 0.75;
   return t;
 }
 
-function pill(stack, str, color) {
-  const p = stack.addStack();
-  p.backgroundColor = new Color(color.hex, 0.18);
-  p.cornerRadius = 6;
-  p.setPadding(2, 6, 2, 6);
-  const t = p.addText(str);
-  t.font = Font.boldSystemFont(10);
-  t.textColor = color;
-  return p;
+function meta(d) {
+  if (!d) return "";
+  if (d.kind === "rest") return "Pas de vélo";
+  if (d.kind === "race") return "Jour de course";
+  return hm(d.minutes);
 }
 
-function sessionMeta(sess) {
-  if (!sess) return "";
-  if (sess.kind === "rest") return "Récupération";
-  if (sess.kind === "race") return "Jour de course";
-  const parts = [];
-  if (sess.minutes) parts.push(sess.minutes + " min");
-  if (sess.tss) parts.push("~" + sess.tss + " TSS");
-  return parts.join(" · ");
+function weekendText(s) {
+  const we = s.weekend;
+  if (!we || we.date < dayKey(0)) return null;
+  if (we.race) return "Week-end : " + (we.go ? "cours " : "ne cours pas ") + we.race;
+  return "Week-end : " + (we.best ? "très bon pour courir" : we.go ? "bon pour courir" : "pas de course");
 }
 
-function header(w, s, fresh) {
-  const h = w.addStack();
-  h.centerAlignContent();
-  text(h, "AUJOURD'HUI", 10, C.orange, true);
-  h.addSpacer();
-  if (s && s.phase) text(h, s.phase, 10, C.muted);
-  if (!fresh) {
-    w.addSpacer(2);
-    text(w, "Plan · ouvre l'app pour adapter", 9, C.muted);
-  }
-}
-
-function sessionBlock(w, sess, family, fresh) {
-  if (!sess) { text(w, "Pas de séance", 15, C.text, true); return; }
-  const title = text(w, sess.kind === "race" ? "Course : " + sess.title : sess.title, family === "small" ? 14 : 16, C.text, true);
-  title.lineLimit = 2;
-  title.minimumScaleFactor = 0.7;
+function block(w, d, small, lines) {
+  text(w, d.kind === "race" ? "Course : " + d.title : d.title, small ? 16 : 19, C.text, "bold", 2);
   w.addSpacer(2);
-  text(w, [sess.type, sessionMeta(sess)].filter(Boolean).join(" · "), 11, C.muted);
-  if (fresh && sess.zones && sess.zones.length) {
+  text(w, meta(d), 13, C.muted);
+  if (d.zones && d.zones.length) {
     w.addSpacer(6);
-    const img = w.addImage(zoneBar(sess.zones, family === "small" ? 130 : 300, 22));
-    img.imageSize = new Size(family === "small" ? 130 : 300, 22);
+    const bw = small ? 126 : 300;
+    const img = w.addImage(zoneBar(d.zones, bw, small ? 18 : 24));
+    img.imageSize = new Size(bw, small ? 18 : 24);
   }
-}
-
-function stat(stack, label, value, color) {
-  const s = stack.addStack();
-  s.layoutVertically();
-  text(s, label, 9, C.muted);
-  text(s, value == null ? "—" : value, 15, color || C.text, true);
+  const list = (d.lines || []).slice(0, lines);
+  if (list.length) w.addSpacer(6);
+  for (const l of list) text(w, small ? l.replace(" séries de ", "×").replace(/ W .*$/, " W") : l, small ? 12 : 13, C.text);
 }
 
 async function build() {
@@ -141,107 +116,74 @@ async function build() {
   const w = new ListWidget();
   w.url = APP;
   w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
-
-  const r = resolveToday(s);
-  const sess = r && r.session;
+  const r = resolve(s);
+  // Once ridden, what matters is the next session.
+  const show = r.done && r.next ? r.next : r.today;
+  const head = r.done && r.next ? "Demain" : "Aujourd'hui";
 
   // ── Lock screen ──
   if (family === "accessoryInline") {
-    w.addText(sess ? sess.title + (sess.minutes ? " · " + sess.minutes + "′" : "") : "Coach Center");
+    w.addText(show ? (r.done && r.next ? "Demain : " : "") + show.title + (show.minutes ? " · " + hm(show.minutes) : "") : "Coach Center");
     return w;
   }
   if (family === "accessoryCircular") {
     const st = w.addStack();
     st.layoutVertically();
     st.centerAlignContent();
-    const v = st.addText(s && r.fresh && s.readiness ? String(s.readiness.score) : "—");
-    v.font = Font.boldSystemFont(18);
-    const l = st.addText("forme");
-    l.font = Font.systemFont(9);
+    st.addText(r.done ? "✓" : show && show.minutes ? String(show.minutes) : "—").font = Font.boldSystemFont(18);
+    st.addText(r.done ? "fait" : show && show.minutes ? "min" : "repos").font = Font.systemFont(10);
     return w;
   }
   if (family === "accessoryRectangular") {
-    const t = w.addText(sess ? sess.title : "Coach Center");
-    t.font = Font.boldSystemFont(13);
+    w.addText(head + (show && show.minutes ? " · " + hm(show.minutes) : "")).font = Font.systemFont(12);
+    const t = w.addText(show ? show.title : "Coach Center");
+    t.font = Font.boldSystemFont(14);
     t.lineLimit = 1;
-    w.addText(sessionMeta(sess) || "").font = Font.systemFont(11);
-    if (s && r.fresh && s.readiness) w.addText(s.readiness.score + "/100 · " + s.readiness.title).font = Font.systemFont(11);
+    if (show && show.lines && show.lines[0]) { const l = w.addText(show.lines[0]); l.font = Font.systemFont(12); l.lineLimit = 1; }
     return w;
   }
 
   // ── Home screen ──
   w.backgroundColor = C.bg;
-  w.setPadding(12, 14, 12, 14);
-
-  if (!s) {
-    text(w, "Coach Center", 14, C.orange, true);
+  w.setPadding(14, 16, 14, 16);
+  if (!show) {
+    text(w, "Coach Center", 15, C.green, "bold");
     w.addSpacer(4);
-    text(w, "Ouvre l'app une fois pour générer ta séance du jour.", 12, C.muted);
+    text(w, "Ouvre l'app une fois pour recevoir ta séance.", 13, C.muted, null, 3);
     return w;
   }
 
-  header(w, s, r.fresh);
-  w.addSpacer(6);
-
-  if (family === "small") {
-    sessionBlock(w, sess, family, r.fresh);
-    w.addSpacer();
-    if (r.fresh && s.readiness) pill(w.addStack(), s.readiness.score + " · " + s.readiness.title, tone(s.readiness.tone));
-    return w;
-  }
-
-  sessionBlock(w, sess, family, r.fresh);
-  w.addSpacer(8);
-
-  const row = w.addStack();
-  row.spacing = 14;
-  if (r.fresh && s.readiness) stat(row, "PRÊT", s.readiness.score + "/100", tone(s.readiness.tone));
-  if (s.form) stat(row, "TSB", s.form.tsb, tone(s.form.tone));
-  if (s.load && s.load.target) stat(row, "SEMAINE", s.load.done + "/" + s.load.target);
-  if (s.nextRace && s.nextRace.days != null) stat(row, "COURSE", "J-" + s.nextRace.days, C.orange);
+  const small = family === "small";
+  const h = w.addStack();
+  h.centerAlignContent();
+  text(h, head, 13, C.green, "semi");
+  h.addSpacer();
+  if (r.done) text(h, small ? "✓ " + hm(r.done.minutes) : "✓ Fait aujourd'hui : " + hm(r.done.minutes), 12, C.muted);
+  w.addSpacer(4);
+  block(w, show, small, small ? 1 : family === "medium" ? 1 : 4);
+  const we = weekendText(s);
 
   if (family === "large") {
-    if (r.fresh && sess && sess.lines && sess.lines.length) {
-      w.addSpacer(10);
-      for (const line of sess.lines) {
-        const t = text(w, "• " + line, 11, C.text);
-        t.lineLimit = 1;
-        t.minimumScaleFactor = 0.8;
-      }
-    }
-    if (r.fresh && sess && sess.changes && sess.changes.length) {
-      w.addSpacer(6);
-      const t = text(w, "Adapté : " + sess.changes.join(" · "), 10, C.orange);
-      t.lineLimit = 2;
+    if (s.date === dayKey(0) && !r.done && s.session && s.session.changes && s.session.changes.length) {
+      w.addSpacer(4);
+      text(w, "Adapté aujourd'hui : " + s.session.changes.join(", "), 12, C.orange, null, 2);
     }
     w.addSpacer(10);
-    const wk = w.addStack();
-    wk.spacing = 4;
-    const t = todayKey();
-    const letters = ["L", "M", "M", "J", "V", "S", "D"];
-    (s.week || []).forEach((d, i) => {
-      const c = wk.addStack();
-      c.layoutVertically();
-      c.size = new Size(40, 38);
-      c.cornerRadius = 6;
-      c.setPadding(3, 4, 3, 4);
-      c.backgroundColor = d.date === t ? new Color(C.orange.hex, 0.22) : C.card;
-      text(c, letters[i], 9, d.date === t ? C.orange : C.muted, true);
-      const ty = text(c, d.type === "Repos" ? "—" : d.type, 8, C.text);
-      ty.lineLimit = 1;
-      ty.minimumScaleFactor = 0.6;
-      if (d.minutes) text(c, d.minutes + "′", 8, C.muted);
-    });
-    if (s.signals && s.signals.length) {
-      w.addSpacer(8);
-      for (const sig of s.signals.slice(0, 2)) {
-        const st = text(w, "● " + sig.title, 10, tone(sig.tone));
-        st.lineLimit = 1;
-        st.minimumScaleFactor = 0.8;
-      }
+    for (const d of r.after.filter(x => x !== show).slice(0, 5)) {
+      const row = w.addStack();
+      row.centerAlignContent();
+      const n = row.addStack();
+      n.size = new Size(40, 20);
+      text(n, dayName(d.date), 13, C.muted);
+      n.addSpacer();
+      text(row, d.title, 14, d.kind === "rest" ? C.muted : C.text, d.kind === "race" ? "bold" : null);
+      row.addSpacer();
+      if (d.minutes && d.kind === "workout") text(row, hm(d.minutes), 13, C.muted);
+      w.addSpacer(3);
     }
   }
   w.addSpacer();
+  if (we && !small) text(w, we, 13, s.weekend.go ? C.green : C.muted, "semi");
   return w;
 }
 

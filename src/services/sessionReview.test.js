@@ -41,3 +41,13 @@ test('strength activities are split from rides', () => {
   expect(d.rides).toHaveLength(1);
   expect(d.strength).toHaveLength(1);
 });
+const recovery = { type: 'recovery', blocks: [{ label: 'Facile', durationMin: 38, zone: 'Z1' }] };
+const z4 = (easy, hard) => [{ id: 'Z1', secs: easy * 60 }, { id: 'Z4', secs: hard * 60 }];
+test('a slightly longer recovery ride is a good recovery ride', () => {
+  const r = reviewSession(recovery, [ride(50, { icu_training_load: 34, icu_intensity: 64, icu_zone_times: z4(48, 1) })]);
+  expect(r).toMatchObject({ tone: 'green', title: 'Séance respectée', pct: null }); expect(r.notes).toEqual(['Vraie sortie de récup.']); expect(r.rows.every(x => x.ok !== false)).toBe(true);
+});
+test('a recovery day with real hard work is still flagged, a long easy one is only noted', () => {
+  expect(reviewSession(recovery, [ride(50, { icu_training_load: 60, icu_intensity: 85, icu_zone_times: z4(30, 20) })]).notes.join(' ')).toMatch(/Trop intense/);
+  const long = reviewSession(recovery, [ride(120, { icu_training_load: 75, icu_intensity: 60, icu_zone_times: z4(119, 1) })]); expect(long.tone).toBe('orange'); expect(long.notes.join(' ')).toMatch(/resté facile/);
+});

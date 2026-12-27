@@ -75,13 +75,15 @@ export default function WeeklyLoad({ activities = [], loading }) {
   const avg4 = last4.length ? last4.reduce((s, d) => s + d.tss, 0) / last4.length : 0;
   const cur = data[data.length - 1];
   const prev = done[done.length - 1];
-  const change = prev?.tss ? ((prev.tss - (done[done.length - 2]?.tss || 0)) / (done[done.length - 2]?.tss || 1)) * 100 : null;
+  // One quiet week makes the next one look huge: compare with the three weeks before, not just one.
+  const before = done.slice(-4, -1); const usual = before.length ? before.reduce((t, d) => t + d.tss, 0) / before.length : 0;
+  const change = prev?.tss && usual ? ((prev.tss - usual) / usual) * 100 : null;
 
   let verdict = null;
-  if (prev && done.length >= 2 && done[done.length - 2].tss > 0) {
-    if (change > 15) verdict = { tone: 'orange', text: `La semaine dernière : +${Math.round(change)} % de charge. Au-delà de ~10–15 % d’une semaine à l’autre, le risque de fatigue monte.` };
-    else if (change < -30) verdict = { tone: 'blue', text: `La semaine dernière : ${Math.round(change)} %. Semaine de récup ou coupure.` };
-    else verdict = { tone: 'green', text: `La semaine dernière : ${change >= 0 ? '+' : ''}${Math.round(change)} %. Progression maîtrisée.` };
+  if (change != null) {
+    if (change > 40) verdict = { tone: 'orange', text: `La semaine dernière : +${Math.round(change)} % par rapport aux trois d’avant. Garde quelques jours faciles.` };
+    else if (change < -30) verdict = { tone: 'blue', text: `La semaine dernière : ${Math.round(change)} % par rapport aux trois d’avant. Semaine de récup ou coupure.` };
+    else verdict = { tone: 'green', text: `La semaine dernière : ${change >= 0 ? '+' : ''}${Math.round(change)} % par rapport aux trois d’avant. Rien d’anormal.` };
   }
 
   if (loading && !activities.length) return <div className="loading-state"><div className="loading-spinner" /></div>;

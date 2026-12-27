@@ -1,5 +1,5 @@
 import { chooseRaces, tiredness, weekendAdvice } from './raceChoice';
-import { computeDay, buildOutlook, watchAhead, seasonPlan } from './dailyPlan';
+import { computeDay, buildOutlook, buildSnapshot, watchAhead, seasonPlan } from './dailyPlan';
 const add = (k, n) => { const d = new Date(`${k}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const T = '2027-01-04'; // Monday
 const R = (date, priority = 'B', name = `R${date.slice(5)}`) => ({ id: date, kind: 'race', name, priority, discipline: 'cx', start_date_local: `${date}T00:00:00` });
@@ -61,4 +61,11 @@ test('one small race added does not end the season, a goal does', () => {
   const o = { activities: hist, wellness: well(), today: T, season: {}, events: [R('2026-12-20')], weeks: 6 };
   const at = (plannedEvents) => seasonPlan({ ...o, plannedEvents }).weeks.find(w => w.start === '2027-01-25').label;
   expect(at([R('2027-01-24')])).toBe('Cyclo-cross'); expect(at([R('2027-01-24', 'A')])).toBe('Coupure'); expect(seasonPlan({ ...o, plannedEvents: [R('2027-02-14')] }).weeks.find(w => w.start === '2027-02-08').label).toBe('Cyclo-cross');
+});
+test('the widget data: the ride done today, readable sets, the days ahead and the weekend', () => {
+  const o = { activities: hist, wellness: well(), athlete: { icu_ftp: 300 }, today: T, season: {}, plannedEvents: [], events: [R('2026-12-20')] };
+  const s = buildSnapshot(computeDay(o), { ftp: 300, outlook: buildOutlook({ ...o, weeks: 2 }), activities: hist });
+  expect(s.done).toBeNull(); expect(s.days).toHaveLength(7); expect(s.days[0].date).toBe(add(T, 1)); expect(s.weekend.date).toBe('2027-01-09');
+  const vo2 = s.days.find(d => /30\/15/.test(d.title)); expect(vo2.lines[0]).toMatch(/^\d séries de \d+×30 s .* W \/ 15 s facile$/);
+  expect(buildSnapshot(computeDay(o), { activities: [...hist, { type: 'Ride', start_date_local: `${T}T10:00:00`, moving_time: 3000, icu_training_load: 34 }] }).done).toEqual({ minutes: 50, load: 34 });
 });

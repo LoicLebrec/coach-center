@@ -9,6 +9,7 @@
 import { isHardActivity, estimateTss } from './coachEngine';
 import { num } from './number';
 import { weakPoint } from './personal';
+import { powerGap } from './powerReading';
 
 const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const at = (k) => new Date(`${k}T12:00:00`);
@@ -154,7 +155,7 @@ function placeKeys(days, count, blocked) {
  * events: merged calendar (races and sessions planned by someone). availability: { day: { off } | { minutes } }.
  * power: powerNow() rows [{ secs, pct, now, best }]. Returns { weeks: [{ start, state, days, load, … }], habits, assumptions }.
  */
-export function autoPlan({ activities = [], wellness = [], events = [], skipped = [], availability = {}, power = [], responder = null, shock = false, today, weeks: count = 4 }) {
+export function autoPlan({ activities = [], wellness = [], events = [], skipped = [], availability = {}, power = [], reading = null, responder = null, shock = false, today, weeks: count = 4 }) {
   const isRaceEv = (e) => { const k = String(e?.kind || e?.category || '').toLowerCase(); return k === 'race' || k.startsWith('race_'); };
   const allRaces = events.filter(isRaceEv).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   const races = allRaces.filter(r => dayOf(r) >= today); const past = allRaces.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -90));
@@ -169,7 +170,10 @@ export function autoPlan({ activities = [], wellness = [], events = [], skipped 
   const w = wellness.filter(x => x?.id && x.id < today).sort((a, b) => a.id.localeCompare(b.id)).pop();
   const ctl = num(w?.icu_ctl ?? w?.ctl) || habits.recent / 7 || 30;
   const hold = ctl * 7;
-  const point = weakPoint(power, activities, today); const { weakest } = point;
+  const gap = powerGap(reading);
+  const point = gap ? { reason: null } : weakPoint(power, activities, today);
+  const weakest = gap ? gap.weakest && { ...gap.weakest, now: gap.weakest.judged, best: gap.weakest.usual } : point.weakest;
+  if (gap && reading.thin) assumptions.push(`Depuis 6 semaines, ${reading.cover.measured} de tes ${reading.cover.rides} sorties ont la puissance : je regarde aussi tes courbes des 6 semaines d’avant.`);
   if (point.reason === 'unmeasured' && power.length) assumptions.push(`Depuis 6 semaines, ${point.measured} de tes ${point.rides} sorties ont la puissance : c’est trop peu pour trouver un point faible. Le plan suit les besoins de ta discipline.`);
   const weak = weakest ? { 5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold' }[weakest.secs] : null;
   // Measured response to past blocks (responderProfile): more or less volume, intensity, rest than most.
@@ -283,7 +287,7 @@ export function autoPlan({ activities = [], wellness = [], events = [], skipped 
         : kind === 'break' ? 'Quelques sprints dans du facile suffisent à garder ta puissance pendant la coupure.'
         : f === 'durability' ? 'Des efforts quand tu es déjà fatigué, comme en fin de course.'
         : f === course?.raceProfile?.demand ? `Le parcours de ${course.name || course.title} demande des ${FOCUS_TEXT[f]}.`
-        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.`
+        : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont en retard sur le reste de ta courbe : ${weakest.now} W${gap ? '' : ' ces 6 dernières semaines'}, contre ${weakest.best} W ${gap ? 'd’habitude' : 'sur un an'}.`
           : ph.season === 'cx' ? (f === 'threshold' ? 'La route arrive : des efforts longs, un peu chaque quinzaine, sans gêner tes courses.' : f === 'vo2' ? 'Des efforts courts qui s’enchaînent, comme les relances en cyclo-cross.' : 'Le cyclo-cross se joue sur les départs et les relances.') : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
     });
 
