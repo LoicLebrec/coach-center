@@ -69,7 +69,7 @@ const TOOLS = [
   {
     name: 'get_training',
     description: 'Fitness, fatigue, form, resting HR, HRV, sleep, rides, best powers and the session Coach Center chose today. Read this before giving training advice. Rides marked hidden came through Strava, which does not allow their details to be shared.',
-    inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'Days back, 7 to 180. Default 42' } } },
+    inputSchema: { type: 'object', properties: { days: { type: 'number', description: 'Days back, 7 to 180. Default 42. Above 180, up to 730: one row per week, as get_history' } } },
     annotations: { title: 'Lire l’entraînement', readOnlyHint: true, openWorldHint: false },
   },
   {
@@ -152,6 +152,8 @@ async function ownEvents(userId, s, day) {
 
 const HANDLERS = {
   async get_training(userId, a) {
+    // Claude keeps an old tool list for a while after an update: a long range here gives get_history's answer.
+    if (Number(a.days) > 180) return HANDLERS.get_history(userId, { months: Number(a.days) / 30.4 });
     const days = Math.min(180, Math.max(7, Math.round(Number(a.days) || 42)));
     const s = await session(userId);
     const range = { oldest: shift(s.today, -days), newest: s.today };
