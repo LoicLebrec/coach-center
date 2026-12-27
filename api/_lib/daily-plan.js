@@ -1960,8 +1960,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */ });
 /* harmony import */ var _coachEngine__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(6);
 /* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(7);
-/* harmony import */ var _learn__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(9);
-/* harmony import */ var _personal__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(10);
+/* harmony import */ var _personal__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(9);
 /**
  * The plan, built from the athlete's own data. No fixed week, no LLM:
  *   races       → which season it is, when to ease off, when to break;
@@ -1970,7 +1969,6 @@ __webpack_require__.r(__webpack_exports__);
  *   what was held or missed → the level of the next session (rideFeedbackRules).
  * Anything assumed is listed in `assumptions`, never hidden.
  */
-
 
 
 
@@ -2085,10 +2083,11 @@ function phaseFor(start, { cxEnd, roadStart }) {
 }
 
 /** Two focuses for the week: what the athlete lacks (or the course asks), and what the discipline asks. */
-function focuses(ph, i, weak, course) {
+function focuses(ph, i, weak, course, roadSoon) {
   const first = course?.demand || weak;
   if (ph.season === 'break') return ['lit'];
-  if (ph.season === 'cx') return [first || 'vo2', ['starts', 'anaerobic', 'race_sim'][i % 3]].map((f, k, l) => (k && f === l[0] ? 'starts' : f));
+  // Road season close behind: one week in two, the second session already prepares it.
+  if (ph.season === 'cx') return [first || 'vo2', (roadSoon ? ['starts', 'threshold', 'anaerobic', 'threshold'] : ['starts', 'anaerobic', 'race_sim'])[i % (roadSoon ? 4 : 3)]].map((f, k, l) => (k && f === l[0] ? 'starts' : f));
   if (ph.phase === 'base') return [i % 2 ? 'sweetspot' : 'tempo', first === 'vo2' || first === 'anaerobic' ? first : 'sprint'];
   // Every other week the second session comes tired, at the end of the long ride.
   if (ph.phase === 'build') return [i % 2 ? 'threshold' : first && first !== 'threshold' ? first : 'vo2', i % 2 ? 'durability' : 'threshold'];
@@ -2114,7 +2113,7 @@ function placeKeys(days, count, blocked) {
  * events: merged calendar (races and sessions planned by someone). availability: { day: { off } | { minutes } }.
  * power: powerNow() rows [{ secs, pct, now, best }]. Returns { weeks: [{ start, state, days, load, … }], habits, assumptions }.
  */
-function autoPlan({ activities = [], wellness = [], events = [], availability = {}, power = [], responder = null, learned = {}, shock = true, today, weeks: count = 4 }) {
+function autoPlan({ activities = [], wellness = [], events = [], availability = {}, power = [], responder = null, shock = false, today, weeks: count = 4 }) {
   const isRaceEv = (e) => { const k = String(e?.kind || e?.category || '').toLowerCase(); return k === 'race' || k.startsWith('race_'); };
   const allRaces = events.filter(isRaceEv).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   const races = allRaces.filter(r => dayOf(r) >= today); const past = allRaces.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -90));
@@ -2126,7 +2125,7 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
   const w = wellness.filter(x => x?.id && x.id < today).sort((a, b) => a.id.localeCompare(b.id)).pop();
   const ctl = (0,_number__WEBPACK_IMPORTED_MODULE_1__.num)(w?.icu_ctl ?? w?.ctl) || habits.recent / 7 || 30;
   const hold = ctl * 7;
-  const point = (0,_personal__WEBPACK_IMPORTED_MODULE_3__.weakPoint)(power, activities, today); const { weakest } = point;
+  const point = (0,_personal__WEBPACK_IMPORTED_MODULE_2__.weakPoint)(power, activities, today); const { weakest } = point;
   if (point.reason === 'unmeasured' && power.length) assumptions.push(`Depuis 6 semaines, ${point.measured} de tes ${point.rides} sorties ont la puissance : c’est trop peu pour trouver un point faible. Le plan suit les besoins de ta discipline.`);
   const weak = weakest ? { 5: 'sprint', 60: 'anaerobic', 300: 'vo2', 1200: 'threshold' }[weakest.secs] : null;
   // Measured response to past blocks (responderProfile): more or less volume, intensity, rest than most.
@@ -2143,6 +2142,13 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
   let prev = Math.max(habits.recent, hold * 0.7); let phaseWeeks = 0; let lastSeason = null; let sinceLight = -1; let mesos = 0; const ceiling = Math.max(habits.best * 1.05, hold);
   const lastHard = [...new Set(activities.filter(a => dayOf(a) < today && (0,_coachEngine__WEBPACK_IMPORTED_MODULE_0__.isHardActivity)(a)).map(dayOf))].sort().pop() || null;
 
+  // The long ride may grow towards what was really ridden these last four months, a quarter of an hour at a time.
+  const longest = clamp(r15(Math.max(0, ...activities.filter(a => dayOf(a) >= add(today, -120) && /ride/i.test(a.type || '')).map(a => ((0,_number__WEBPACK_IMPORTED_MODULE_1__.num)(a.moving_time) || 0) / 60)) * 0.75), 90, 210);
+  // Read again each week from the two longest rides of the last four weeks; one big day out does not set the bar.
+  const [l1 = 0, l2 = 0] = activities.filter(a => dayOf(a) >= add(today, -28) && dayOf(a) < today && /ride/i.test(a.type || '')).map(a => ((0,_number__WEBPACK_IMPORTED_MODULE_1__.num)(a.moving_time) || 0) / 60).sort((a, b) => b - a);
+  const usualLong = r15(Math.min((l1 + l2) / 2, l2 + 30));
+  let grown = 0;
+
   const out = [];
   for (let i = 0; i < count; i++) {
     const start = add(m0, 7 * i); const end = add(start, 6);
@@ -2155,6 +2161,9 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
     const wkRaces = races.filter(r => dayOf(r) >= start && dayOf(r) <= end);
     const main = wkRaces.some(r => priorityOf(r) === 'A');
     const rest = !main && ph.season !== 'break' && streak >= 3;
+    const roadSoon = ph.season === 'cx' && roadStart && diff(start, roadStart) <= 70;
+    // A full stop costs fitness when the road season starts within weeks: an easy week does the job.
+    const bridge = ph.season === 'break' && roadStart && diff(cxEnd, roadStart) <= 49;
     const raceIn = (d) => races.some(r => dayOf(r) >= start && dayOf(r) <= add(start, d));
     // One concentrated block, only in construction, on a solid base, far from any race.
     const block = shock && ph.phase === 'build' && phaseWeek === 1 && ctl >= 45 && habits.weeks >= 5 && !raceIn(20) && !wkRaces.length;
@@ -2162,13 +2171,13 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
     const kind = ph.season === 'break' ? 'break' : main ? 'race' : block ? 'shock' : rest || recovering ? 'light' : 'load';
     // +6 % a week from what is really done, never above what was shown to be absorbed.
     const grow = Math.min(Math.max(prev, hold * 0.95) * (1.06 + 0.02 * resp.volume), prev * 1.1, ceiling);
-    let load = kind === 'break' ? prev * 0.45 : kind === 'race' ? prev * 0.75 : kind === 'light' ? prev * 0.65 : kind === 'shock' ? prev * 0.6 : grow;
+    let load = kind === 'break' ? prev * (bridge ? 0.6 : 0.45) : kind === 'race' ? prev * 0.75 : kind === 'light' ? prev * 0.65 : kind === 'shock' ? prev * 0.6 : grow;
     // Only a week that holds or raises fitness counts towards an easy one.
     if (kind === 'load') { prev = grow; if (grow >= hold * 0.98) streak++; sinceLight++; } else { streak = 0; if (!['break', 'shock'].includes(kind) && sinceLight > 0) mesos++; sinceLight = kind === 'break' ? 0 : -1; }
 
     const next = races.find(r => dayOf(r) >= start && dayOf(r) <= add(start, 35));
     const course = races.find(r => dayOf(r) >= start && dayOf(r) <= add(start, 35) && r.raceProfile?.demand);
-    const focus = kind === 'shock' ? ['vo2'] : focuses(ph, phaseWeek, weak, course?.raceProfile);
+    const focus = kind === 'shock' ? ['vo2'] : focuses(ph, phaseWeek, weak, course?.raceProfile, roadSoon);
 
     const days = Array.from({ length: 7 }, (_, k) => {
       const date = add(start, k); const h = habits.days[k]; const a = availability[date]; const race = wkRaces.find(r => dayOf(r) === date);
@@ -2213,7 +2222,7 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
       d.type = TYPE_OF[f] || f; d.family = fam[Math.floor(phaseWeek / 3) % Math.max(1, fam.length)] || null; d.focus = f;
       d.level = clamp(level0 + mesos + (kind === 'load' ? Math.min(2, Math.max(0, sinceLight)) : -1), 1, 5);
       if (kind === 'shock') { d.family = 'ronnestad'; d.level = 1; d.kept = true; }
-      else if (f === 'vo2') { d.family = (0,_learn__WEBPACK_IMPORTED_MODULE_2__.trialArm)(start, learned.trial); d.trial = learned.trial?.winner || 'open'; }
+      else if (f === 'vo2') d.family = ph.season === 'cx' ? 'ronnestad' : phaseWeek % 2 ? 'vo2-faststart' : 'ronnestad';
       const most = f === 'durability' ? Math.min(d.long, 180) : 90;
       d.minutes = clamp(f === 'durability' ? most : Math.min(d.cap, most), 45, most); if (kind === 'shock') d.minutes = Math.min(d.minutes, 60);
       d.tss = Math.round((d.minutes / 60) * (f === 'durability' ? 50 : 58));
@@ -2222,10 +2231,9 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
         : f === 'durability' ? 'Des efforts quand tu es déjà fatigué, comme en fin de course.'
         : f === course?.raceProfile?.demand ? `Le parcours de ${course.name || course.title} demande des ${FOCUS_TEXT[f]}.`
         : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.`
-          : ph.season === 'cx' ? 'Le cyclo-cross se joue sur les départs et les relances.' : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
+          : ph.season === 'cx' ? (f === 'threshold' ? 'La route arrive : des efforts longs, un peu chaque quinzaine, sans gêner tes courses.' : f === 'vo2' ? 'Des efforts courts qui s’enchaînent, comme les relances en cyclo-cross.' : 'Le cyclo-cross se joue sur les départs et les relances.') : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
     });
 
-    keys.filter(d => d.trial).forEach(d => { const m = d.family === _learn__WEBPACK_IMPORTED_MODULE_2__.TRIAL.a.family ? 'a' : 'b'; d.reason += d.trial === 'open' ? ` L’app compare deux méthodes sur toi. Tirée au sort cette semaine : ${_learn__WEBPACK_IMPORTED_MODULE_2__.TRIAL[m].label}.` : d.trial === m ? ` ${_learn__WEBPACK_IMPORTED_MODULE_2__.TRIAL[m].label} : c’est la méthode qui marche le mieux sur toi jusqu’ici.` : ` ${_learn__WEBPACK_IMPORTED_MODULE_2__.TRIAL[m].label} : un rappel, pour vérifier que l’autre méthode reste la meilleure pour toi.`; });
 
     // Day before a race: wake the legs up. Day after: recover.
     const set = (d, type, minutes, reason) => { if (d && d.open && !d.fixed && d.type === 'rest') Object.assign(d, { type, minutes: Math.min(minutes, d.cap), tss: Math.round((Math.min(minutes, d.cap) / 60) * 38), reason, kept: true }); };
@@ -2235,15 +2243,17 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
 
     // Rest where the athlete rides least, the rest of the load as endurance.
     const pool = days.filter(d => d.open && !d.fixed && d.type === 'rest' && !d.kept);
-    const busy = days.filter(d => d.type !== 'rest').length; const room = clamp((kind === 'break' ? 3 : kind === 'shock' ? 5 : habits.perWeek) - busy, 0, pool.length);
+    const busy = days.filter(d => d.type !== 'rest').length; const room = clamp((kind === 'break' ? (bridge ? 5 : 3) : kind === 'shock' ? 5 : habits.perWeek) - busy, 0, pool.length);
     const ride = [...pool].sort((a, b) => (b.share + Math.min(b.cap, 180) / 180) - (a.share + Math.min(a.cap, 180) / 180) || a.date.localeCompare(b.date)).slice(0, room);
     let todo = Math.max(0, load - sum(days.map(d => d.tss || 0))) / EASY_RATE * 60;
     // One long ride on the day that allows it, away from the eve of a hard day when possible.
     const eve = (d) => HARD.includes(days.find(x => x.date === add(d.date, 1))?.type);
     const long = kind === 'load' && todo >= 210 ? [...ride].sort((a, b) => (b.long - (eve(b) ? 45 : 0)) - (a.long - (eve(a) ? 45 : 0)))[0] : null;
     if (long && long.long >= 105) {
-      const m = Math.min(long.long, Math.max(105, r15(todo * 0.45)));
-      Object.assign(long, { type: 'endurance', minutes: m, tss: Math.round((m / 60) * EASY_RATE), reason: 'La sortie longue de ta semaine, le jour où tu as le plus de temps.' }); todo -= m;
+      if (roadSoon || ph.phase === 'build') grown += 15;
+      const top = long.capped ? long.long : Math.max(Math.min(long.long, 120), Math.min(longest, usualLong + grown));
+      const m = Math.min(top, Math.max(105, r15(todo * (roadSoon ? 0.5 : 0.45))));
+      Object.assign(long, { type: 'endurance', minutes: m, tss: Math.round((m / 60) * EASY_RATE), reason: roadSoon ? 'La sortie longue, le jour où tu as le plus de temps : elle prépare déjà la route.' : 'La sortie longue de ta semaine, le jour où tu as le plus de temps.' }); todo -= m;
     }
     ride.filter(d => d.type === 'rest').sort((a, b) => b.cap - a.cap).forEach((d, k, l) => {
       const share = d.cap / Math.max(1, sum(l.slice(k).map(x => x.cap))); const min = Math.min(d.cap, r15(todo * share));
@@ -2257,11 +2267,11 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
 
     const total = Math.round(sum(days.map(d => d.tss || 0)));
     const f = [...new Set(days.map(d => d.focus).filter(Boolean))].map(x => FOCUS_TEXT[x]);
-    const why = kind === 'shock' ? 'Bloc concentré : 4 séances courtes et intenses en 6 jours, le reste très facile. Retire-le si tu es fatigué.' : recovering ? 'Semaine légère pour encaisser le bloc concentré.' : kind === 'break' ? 'Tu coupes après la saison pour repartir frais.'
+    const why = kind === 'shock' ? 'Bloc concentré : 4 séances courtes et intenses en 6 jours, le reste très facile. Retire-le si tu es fatigué.' : recovering ? 'Semaine légère pour encaisser le bloc concentré.' : bridge ? 'Une semaine de relâche plutôt qu’une vraie coupure : la route est trop proche pour s’arrêter.' : kind === 'break' ? 'Tu coupes après la saison pour repartir frais.'
       : kind === 'race' ? 'Semaine allégée avant ton objectif. Si tu peux, dors une heure de plus les trois nuits d’avant.' : kind === 'light' ? 'Semaine légère après 3 semaines chargées.'
         : `Tu fais ${habits.recent} de charge par semaine en ce moment${load > habits.recent * 1.02 ? ', on monte doucement' : ', on reste à ton niveau'}.`;
     out.push({
-      start, kind, label: ph.label, load: Math.round(load), planned: total, focus: f, why,
+      start, kind: bridge ? 'light' : kind, label: ph.label, load: Math.round(load), planned: total, focus: f, why,
       races: wkRaces.map(r => ({ name: r.name || r.title, date: dayOf(r), priority: priorityOf(r) })),
       minutes: sum(days.map(d => d.minutes || 0)), days,
       state: {
@@ -2272,169 +2282,12 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
     });
     phaseWeeks++;
   }
-  return { weeks: out, habits, assumptions, weakest, responder: resp, trial: learned.trial || null, hold: Math.round(hold) };
+  return { weeks: out, habits, assumptions, weakest, responder: resp, hold: Math.round(hold) };
 }
 
 
 /***/ }),
 /* 9 */
-/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
-
-__webpack_require__.r(__webpack_exports__);
-/* harmony export */ __webpack_require__.d(__webpack_exports__, {
-/* harmony export */   TRIAL: () => (/* binding */ TRIAL),
-/* harmony export */   armOf: () => (/* binding */ armOf),
-/* harmony export */   learnFrom: () => (/* binding */ learnFrom),
-/* harmony export */   readSignals: () => (/* binding */ readSignals),
-/* harmony export */   readTrial: () => (/* binding */ readTrial),
-/* harmony export */   rng: () => (/* binding */ rng),
-/* harmony export */   secsNearMax: () => (/* binding */ secsNearMax),
-/* harmony export */   trialArm: () => (/* binding */ trialArm),
-/* harmony export */   trialSessions: () => (/* binding */ trialSessions)
-/* harmony export */ });
-/* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(7);
-/**
- * What the athlete's own data can say about how they respond, and how sure it is.
- *
- * 1. Trial: past rides are not an experiment (hard sessions are done on good days), so the app runs
- *    one. Two ways to train VO2max alternate in pairs of weeks, order drawn at random. Outcome of a
- *    session: share of the main set spent at 90 % of max heart rate or more, a stand-in for time
- *    near VO2max (Odden 2024 links the latter to gains; heart rate only approximates it).
- * 2. Signals: does the form score go with this athlete's power at a given pulse, and is that power
- *    moving? Regression with a bootstrap interval. Shown, never used to steer the plan: tiredness can
- *    also lower the pulse, so the reading is ambiguous.
- *
- * Pure and deterministic: the same data gives the same answer on the phone and on the server.
- */
-
-
-const dayOf = (a) => String(a?.start_date_local || '').slice(0, 10);
-const sum = (xs) => xs.reduce((s, x) => s + x, 0);
-const mean = (xs) => sum(xs) / xs.length;
-const sd = (xs) => { const m = mean(xs); return Math.sqrt(sum(xs.map(x => (x - m) ** 2)) / Math.max(1, xs.length - 1)); };
-
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-const normalCdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const p = 1 - Math.exp(-z * z / 2) / 2.5066283 * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z >= 0 ? p : 1 - p; };
-
-/* ───────────── the trial ───────────── */
-
-const TRIAL = {
-  a: { family: 'ronnestad', label: '30 s fort / 15 s facile' },
-  b: { family: 'vo2-faststart', label: '4 min avec départ rapide' },
-  minPairs: 4,
-};
-const weekNo = (monday) => Math.round((Date.parse(`${monday}T00:00:00Z`) - Date.UTC(2024, 0, 1)) / (7 * 86400000));
-
-/** Family for the VO2max session of a week. `trial` = readTrial() once there is a result. */
-function trialArm(monday, trial = null) {
-  const w = weekNo(monday); const pair = Math.floor(w / 2);
-  // After a clear result the better one takes over, the other still comes back once in five: people change.
-  if (trial?.winner) return rng(pair * 7919 + w)() < 0.8 ? TRIAL[trial.winner].family : TRIAL[trial.winner === 'a' ? 'b' : 'a'].family;
-  const aFirst = rng(pair * 2654435761 + 11)() < 0.5;
-  return (w % 2 === 0) === aFirst ? TRIAL.a.family : TRIAL.b.family;
-}
-
-/** Seconds at 90 % of max heart rate or more, from the zones Intervals.icu stores with the ride. */
-function secsNearMax(a, maxHr) {
-  const t = a?.icu_hr_zone_times; const top = a?.icu_hr_zones;
-  if (!maxHr || !Array.isArray(t) || !Array.isArray(top) || top.length < 4) return null;
-  // Zones are only usable when a boundary sits near 90 %.
-  const from = top.findIndex(b => Math.abs(b / maxHr - 0.9) <= 0.025);
-  return from < 0 ? null : sum(t.slice(from + 1).map(x => (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(x) || 0));
-}
-
-/** Which of the two methods a structured session is, from its steps: names can change, steps can't lie. */
-function armOf(blocks = []) {
-  const hard = blocks.filter(b => /^Z[4-7]$/.test(b.zone)); const near = (x, y) => Math.abs((Number(x) || 0) - y) < 0.05;
-  if (hard.length >= 8 && hard.every(b => near(b.durationMin, 0.5)) && blocks.filter(b => near(b.durationMin, 0.25)).length >= hard.length - 4) return 'a';
-  const starts = blocks.filter((b, i) => near(b.durationMin, 1) && /^Z[5-7]$/.test(b.zone) && /^Z[45]$/.test(blocks[i + 1]?.zone) && blocks[i + 1].durationMin >= 2);
-  return starts.length >= 2 && hard.length === starts.length * 2 ? 'b' : null;
-}
-
-/**
- * Trial sessions really ridden. events: the sessions this app wrote in the calendar ({ start_date_local,
- * workoutBlocks }). Reading them there gives the same answer on every device and on the server.
- */
-function trialSessions(events = [], activities = [], today = '9999') {
-  const all = events.filter(e => dayOf(e) < today).map(e => ({ day: dayOf(e), blocks: e.workoutBlocks || [], arm: armOf(e.workoutBlocks) })).filter(e => e.arm);
-  const week = (d) => Math.floor((Date.parse(`${d}T00:00:00Z`) - Date.UTC(2024, 0, 1)) / (7 * 86400000));
-  const out = [];
-  for (const { day, blocks, arm } of all) {
-    // Several in one week is the concentrated block: tired legs, not a fair comparison.
-    if (all.filter(x => week(x.day) === week(day)).length > 1) continue;
-    const work = blocks.map((b, i) => (/^Z[4-7]$/.test(b.zone) ? i : -1)).filter(i => i >= 0);
-    const main = sum(blocks.slice(work[0], work[work.length - 1] + 1).map(b => Number(b.durationMin) || 0));
-    const planned = sum(blocks.map(b => Number(b.durationMin) || 0)); const goal = sum(work.map(i => Number(blocks[i].durationMin) || 0));
-    const reads = activities.filter(a => dayOf(a) === day && ((0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.moving_time) || 0) >= planned * 60 * 0.7).map(a => {
-      const near = secsNearMax(a, (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.athlete_max_hr)); if (near == null) return null;
-      // Another ride than the one planned would credit the wrong method.
-      const z = Array.isArray(a.icu_zone_times) && a.icu_zone_times.length ? sum(a.icu_zone_times.filter(x => /^Z[4-7]$/i.test(String(x.id))).map(x => (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(x.secs) || 0)) : null;
-      return z != null && z / 60 < goal * 0.5 ? null : near;
-    }).filter(x => x != null);
-    if (reads.length) out.push({ day, arm, share: Math.min(1, Math.max(...reads) / 60 / main), minutes: Math.round(Math.max(...reads) / 60) });
-  }
-  return out.sort((x, y) => x.day.localeCompare(y.day));
-}
-
-/** Everything learned that the plan uses. */
-const learnFrom = ({ events = [], activities = [], today }) => ({ trial: readTrial(trialSessions(events, activities, today)) });
-
-/** Bayesian comparison of the two arms. Prior: short intervals slightly ahead, as in lab studies, with room to be wrong. */
-function readTrial(sessions = []) {
-  const a = sessions.filter(s => s.arm === 'a').map(s => s.share); const b = sessions.filter(s => s.arm === 'b').map(s => s.share);
-  const n = Math.min(a.length, b.length);
-  if (n < 2) return { n: [a.length, b.length], pairs: n, winner: null, pA: null };
-  // Read after every session, so the bar is high: with two equal methods a winner is named in about 1 case in 9 over 8 pairs (simulated).
-  const s = Math.max(0.08, Math.sqrt((sd(a) ** 2 + sd(b) ** 2) / 2));
-  const v = s * s * (1 / a.length + 1 / b.length); const prior = { m: 0.02, v: 0.1 ** 2 };
-  const post = 1 / (1 / v + 1 / prior.v); const m = post * ((mean(a) - mean(b)) / v + prior.m / prior.v);
-  const pA = normalCdf(m / Math.sqrt(post));
-  return {
-    n: [a.length, b.length], pairs: n, means: [mean(a), mean(b)], diff: m, ci: [m - 1.645 * Math.sqrt(post), m + 1.645 * Math.sqrt(post)], pA,
-    winner: n >= TRIAL.minPairs ? (pA >= 0.97 ? 'a' : pA <= 0.03 ? 'b' : null) : null,
-  };
-}
-
-/* ───────────── signals in the past rides ───────────── */
-
-function ols(X, y) {
-  const k = X[0].length;
-  const M = Array.from({ length: k }, (_, i) => [...Array.from({ length: k }, (_, j) => sum(X.map(r => r[i] * r[j])) + (i === j ? 1e-9 : 0)), sum(X.map((r, t) => r[i] * y[t]))]);
-  for (let c = 0; c < k; c++) {
-    let p = c; for (let r = c + 1; r < k; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
-    [M[c], M[p]] = [M[p], M[c]]; if (Math.abs(M[c][c]) < 1e-12) return null;
-    for (let r = 0; r < k; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let j = c; j <= k; j++) M[r][j] -= f * M[c][j]; }
-  }
-  return M.map((r, i) => r[k] / r[i]);
-}
-
-/** Power at a given pulse, explained by intensity, date, temperature (when known) and form the day before. */
-function readSignals({ activities = [], wellness = [], today }) {
-  const form = new Map(wellness.map(w => [w.id, ((0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(w.icu_ctl ?? w.ctl) ?? NaN) - ((0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(w.icu_atl ?? w.atl) ?? NaN)]));
-  const prev = (d) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() - 1); return x.toISOString().slice(0, 10); };
-  const rows = activities.map(a => {
-    const w = (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.icu_weighted_avg_watts) ?? (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.icu_normalized_watts); const h = (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.average_heartrate); let f = (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.icu_intensity); if (f > 3) f /= 100;
-    const tsb = form.get(prev(dayOf(a)));
-    return w && h > 90 && f > 0.5 && ((0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.moving_time) || 0) >= 2400 && Number.isFinite(tsb) && dayOf(a) < today
-      ? { y: Math.log(w / h), f: Math.log(f), t: (Date.parse(dayOf(a)) - Date.parse(today)) / 8640000000, tsb: tsb / 10, temp: (0,_number__WEBPACK_IMPORTED_MODULE_0__.num)(a.average_temp) } : null;
-  }).filter(Boolean);
-  if (rows.length < 30) return { n: rows.length, ready: false };
-  const hot = rows.filter(r => r.temp != null).length >= rows.length * 0.8;
-  const use = hot ? rows.filter(r => r.temp != null) : rows;
-  const X = use.map(r => [1, r.f, r.t, r.tsb, ...(hot ? [r.temp / 10] : [])]); const y = use.map(r => r.y);
-  const b = ols(X, y); if (!b) return { n: use.length, ready: false };
-  const rand = rng(20240101 + use.length); const draws = [];
-  for (let i = 0; i < 400; i++) { const id = use.map(() => Math.floor(rand() * use.length)); const c = ols(id.map(k => X[k]), id.map(k => y[k])); if (c) draws.push(c); }
-  const est = (k) => { const s = draws.map(d => d[k]).sort((p, q) => p - q); return { v: b[k] * 100, lo: s[Math.floor(s.length * 0.05)] * 100, hi: s[Math.floor(s.length * 0.95)] * 100 }; };
-  return { n: use.length, ready: true, temperature: hot, form: est(3), trend: est(2) };
-}
-
-
-/***/ }),
-/* 10 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -2643,7 +2496,7 @@ function compareRide(ride, activities = [], isRaceDay = false) {
 
 
 /***/ }),
-/* 11 */
+/* 10 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -2681,7 +2534,7 @@ function readSleep(wellness = [], today) {
 
 
 /***/ }),
-/* 12 */
+/* 11 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -2736,7 +2589,7 @@ function personalTargets({ ftp, eftp = null, recentCurve = null }) {
 
 
 /***/ }),
-/* 13 */
+/* 12 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -2747,7 +2600,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   groupSets: () => (/* binding */ groupSets),
 /* harmony export */   sessionText: () => (/* binding */ sessionText)
 /* harmony export */ });
-/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(12);
+/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(11);
 /** Session blocks ↔ the workout text Intervals.icu turns into steps on the watch. */
 
 
@@ -2817,7 +2670,7 @@ function sessionText(blocks, notes = '') {
 
 
 /***/ }),
-/* 14 */
+/* 13 */
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 __webpack_require__.r(__webpack_exports__);
@@ -2832,7 +2685,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   weeklyBests: () => (/* binding */ weeklyBests),
 /* harmony export */   weeklyHistory: () => (/* binding */ weeklyHistory)
 /* harmony export */ });
-/* harmony import */ var _data_responderModel_json__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(15);
+/* harmony import */ var _data_responderModel_json__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(14);
 /**
  * Responder profile — how this rider's power responds to training blocks,
  * compared with ~1,400 GoldenCheetah riders. Deterministic, no LLM.
@@ -3144,7 +2997,7 @@ const TRAIT_TEXT = {
 
 
 /***/ }),
-/* 15 */
+/* 14 */
 /***/ ((module) => {
 
 module.exports = /*#__PURE__*/JSON.parse('{"version":1,"response_features":["tss_wk","hours_wk","z4_h_wk","z5_h_wk","z67_h_wk","rest_days","ramp","monotony"],"method":"own","min_blocks":13,"durations":{"5s":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_5s","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.888368,3.632586,2.083471,0.690437,0.679711,0.14333,2.531485,151.416847,1.939087,0.492212,0.339892,0.193487,0.222803,0.303742,0.457434,0.20579,3.71374,2.599844,0.135249],"coef":[-0.006188,-0.005084,0.021735,0.011105,-0.00821,-0.074145,-0.004458,0.0148,0.003027,-0.003897,-0.001067,-0.003435,0.008661,0.004047,0.000485,-0.003972,-0.00649,-0.004955,-0.001234],"intercept":0,"lambda":1000,"delta_sd":[0.00141,0.001431,0.001463,0.001515,0.001604,0.0014,0.001058,0.001388]},"1m":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_1m","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.889748,3.638943,2.08459,0.689033,0.68245,0.121398,2.490736,150.212966,1.899317,0.489338,0.338905,0.194806,0.221167,0.309965,0.457549,0.204723,3.701264,2.598518,0.133571],"coef":[0.00161,-0.005406,0.031996,0.009714,-0.011999,-0.089765,-0.008192,0.029006,0.002095,-0.004289,-0.004207,-0.005007,0.008768,0.004119,-0.000334,-0.003619,-0.004433,-0.006147,0.001257],"intercept":0,"lambda":1000,"delta_sd":[0.001234,0.001176,0.0012,0.001266,0.001467,0.001266,0.0009,0.001195]},"5m":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_5m","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.896439,3.634102,2.091574,0.690445,0.681667,0.091839,2.497403,150.272312,1.904677,0.490752,0.339957,0.194429,0.220646,0.312403,0.457525,0.205109,3.713535,2.593505,0.137953],"coef":[0.000091,-0.004692,0.027238,0.009866,-0.006326,-0.066535,-0.002841,0.016336,-0.000098,-0.00131,-0.000702,0.00012,0.001439,0.004996,-0.000592,-0.004004,-0.007711,-0.00353,0.001703],"intercept":0,"lambda":1000,"delta_sd":[0.000958,0.000974,0.000926,0.000943,0.001084,0.000996,0.000678,0.000933]},"20m":{"features":["ctl0","hard_pre","hard_post","month_sin","month_cos","lvl_20m","hours_wk","tss_wk","z12_h_wk","z3_h_wk","z4_h_wk","z5_h_wk","z67_h_wk","ramp","recovery_wk","monotony","rest_days","hard_days","strength_wk"],"mean":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scale":[18.884064,3.630151,2.091637,0.691003,0.681396,0.093682,2.509588,150.285604,1.922278,0.488381,0.339199,0.19394,0.220992,0.312196,0.457681,0.205158,3.713144,2.594582,0.138214],"coef":[-0.001709,-0.004679,0.030477,0.008614,-0.002533,-0.067253,-0.00759,0.014672,0.001838,-0.000009,0.003465,0.001557,-0.001878,0.005409,-0.000863,-0.00384,-0.011039,-0.00285,0.00123],"intercept":0,"lambda":300,"delta_sd":[0.002182,0.002388,0.002126,0.002123,0.002652,0.002529,0.00196,0.002262]}},"types":[{"id":0,"athletes":360,"delta":{"5s":[0.000479,0.000368,0.000345,0.000496,0.000534,-0.000308,-0.000038,0.000247],"1m":[0.000429,0.000251,0.000337,0.00047,0.000487,-0.000082,0.000009,0.000041],"5m":[0.000179,0.000031,0.000171,0.000266,0.00027,0.000135,-0.000031,-0.000125],"20m":[0.000211,-0.0002,0.000298,0.000523,0.000514,0.000891,-0.000154,-0.00065]}},{"id":1,"athletes":232,"delta":{"5s":[-0.000105,-0.000021,-0.000153,-0.000216,-0.000236,0.000045,0.000071,-0.000078],"1m":[0.000161,0.000247,0.000164,0.000114,0.000045,-0.000355,-0.000019,0.000306],"5m":[0.000406,0.000462,0.000327,0.000294,0.000175,-0.000579,0.000143,0.000516],"20m":[0.001439,0.001644,0.001095,0.000942,0.000539,-0.002233,0.000544,0.001968]}},{"id":2,"athletes":299,"delta":{"5s":[-0.00049,-0.000416,-0.000351,-0.000454,-0.000425,0.000419,0.00001,-0.000307],"1m":[-0.000658,-0.000581,-0.000576,-0.000607,-0.000523,0.000501,-0.000044,-0.000371],"5m":[-0.00067,-0.000568,-0.000546,-0.00057,-0.000528,0.000508,-0.0001,-0.000391],"20m":[-0.001745,-0.001576,-0.001361,-0.001358,-0.001259,0.0013,-0.000329,-0.001012]}},{"id":3,"athletes":27,"delta":{"5s":[0.000541,0.000338,0.000334,0.000267,0.000249,-0.00082,-0.000256,0.000759],"1m":[0.001936,0.001703,0.001384,0.001285,0.001597,-0.001632,0.000438,0.001409],"5m":[0.002573,0.002315,0.001855,0.001684,0.002475,-0.002373,0.00022,0.001968],"20m":[0.006003,0.005044,0.004503,0.004152,0.006551,-0.005642,0.000827,0.00429]}}]}');
@@ -3215,7 +3068,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   DEFAULT_CHECKIN: () => (/* binding */ DEFAULT_CHECKIN),
 /* harmony export */   LEVELS: () => (/* binding */ LEVELS),
 /* harmony export */   TYPE_LABELS: () => (/* binding */ TYPE_LABELS),
-/* harmony export */   ZONE_PCT: () => (/* reexport safe */ _targets__WEBPACK_IMPORTED_MODULE_10__.ZONE_PCT),
+/* harmony export */   ZONE_PCT: () => (/* reexport safe */ _targets__WEBPACK_IMPORTED_MODULE_9__.ZONE_PCT),
 /* harmony export */   adaptStrength: () => (/* binding */ adaptStrength),
 /* harmony export */   adaptWorkout: () => (/* binding */ adaptWorkout),
 /* harmony export */   blocksFromText: () => (/* binding */ blocksFromText),
@@ -3231,7 +3084,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   fmtDur: () => (/* binding */ fmtDur),
 /* harmony export */   formStatus: () => (/* binding */ formStatus),
 /* harmony export */   groupBlocks: () => (/* binding */ groupBlocks),
-/* harmony export */   groupSets: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_11__.groupSets),
+/* harmony export */   groupSets: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_10__.groupSets),
 /* harmony export */   isAuto: () => (/* binding */ isAuto),
 /* harmony export */   isRace: () => (/* binding */ isRace),
 /* harmony export */   isRestDay: () => (/* binding */ isRestDay),
@@ -3239,16 +3092,16 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   mean: () => (/* binding */ mean),
 /* harmony export */   mergeCalendar: () => (/* binding */ mergeCalendar),
 /* harmony export */   num: () => (/* reexport safe */ _number__WEBPACK_IMPORTED_MODULE_5__.num),
-/* harmony export */   profileFromData: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_12__.profileFromData),
+/* harmony export */   profileFromData: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_11__.profileFromData),
 /* harmony export */   restoreEvents: () => (/* binding */ restoreEvents),
 /* harmony export */   seasonPlan: () => (/* binding */ seasonPlan),
 /* harmony export */   sessionMinutes: () => (/* binding */ sessionMinutes),
-/* harmony export */   sessionText: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_11__.sessionText),
+/* harmony export */   sessionText: () => (/* reexport safe */ _workoutText__WEBPACK_IMPORTED_MODULE_10__.sessionText),
 /* harmony export */   sessionType: () => (/* binding */ sessionType),
 /* harmony export */   watchAhead: () => (/* binding */ watchAhead),
 /* harmony export */   watchWorkout: () => (/* binding */ watchWorkout),
-/* harmony export */   weekRanges: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_12__.weekRanges),
-/* harmony export */   weeklyHistory: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_12__.weeklyHistory),
+/* harmony export */   weekRanges: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_11__.weekRanges),
+/* harmony export */   weeklyHistory: () => (/* reexport safe */ _responderProfile__WEBPACK_IMPORTED_MODULE_11__.weeklyHistory),
 /* harmony export */   whyChanged: () => (/* binding */ whyChanged),
 /* harmony export */   withClaudeBlocks: () => (/* binding */ withClaudeBlocks)
 /* harmony export */ });
@@ -3259,18 +3112,16 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony import */ var _coachEngine__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(6);
 /* harmony import */ var _number__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(7);
 /* harmony import */ var _autoPlan__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(8);
-/* harmony import */ var _personal__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(10);
-/* harmony import */ var _learn__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(9);
-/* harmony import */ var _sleep__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(11);
-/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(12);
-/* harmony import */ var _workoutText__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(13);
-/* harmony import */ var _responderProfile__WEBPACK_IMPORTED_MODULE_12__ = __webpack_require__(14);
+/* harmony import */ var _personal__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(9);
+/* harmony import */ var _sleep__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(10);
+/* harmony import */ var _targets__WEBPACK_IMPORTED_MODULE_9__ = __webpack_require__(11);
+/* harmony import */ var _workoutText__WEBPACK_IMPORTED_MODULE_10__ = __webpack_require__(12);
+/* harmony import */ var _responderProfile__WEBPACK_IMPORTED_MODULE_11__ = __webpack_require__(13);
 /**
  * Today's decision, end to end — pure and deterministic, no React, no storage.
  * Used by the Today view and, bundled, by the server cron that refreshes the
  * home-screen widget every morning (api/_lib/daily-plan.js, `npm run build:server`).
  */
-
 
 
 
@@ -3632,9 +3483,8 @@ const isAuto = (season) => (season?.mode || 'auto') !== 'manual';
 
 /** The season the app works out by itself (services/autoPlan), from what computeDay receives. */
 function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, today, weeks = 4 }) {
-  const learned = (0,_learn__WEBPACK_IMPORTED_MODULE_8__.learnFrom)({ events: events.filter(e => e._auto).map(withClaudeBlocks), activities, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
-  return (0,_autoPlan__WEBPACK_IMPORTED_MODULE_6__.autoPlan)({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: (0,_personal__WEBPACK_IMPORTED_MODULE_7__.powerNow)(both), responder, learned, shock: season?.shock !== false, today, weeks });
+  return (0,_autoPlan__WEBPACK_IMPORTED_MODULE_6__.autoPlan)({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: (0,_personal__WEBPACK_IMPORTED_MODULE_7__.powerNow)(both), responder, shock: season?.shock === true, today, weeks });
 }
 
 /** Strength work goes around the rides of an automatic week. */
@@ -3708,7 +3558,7 @@ function computeDay({
   const todayPlan = week.find(d => d.date === today) || {};
   const avail = availability?.[today] || null;
   // The watch's night counts by itself. The athlete's own answer wins: « bon » cancels it, « mauvais » is not counted twice.
-  const sleep = (0,_sleep__WEBPACK_IMPORTED_MODULE_9__.readSleep)(wellness, today);
+  const sleep = (0,_sleep__WEBPACK_IMPORTED_MODULE_8__.readSleep)(wellness, today);
   const sleepPts = checkin.sleep === 'good' ? 0 : checkin.sleep === 'bad' ? Math.min(0, sleep.delta + 20) : sleep.delta;
   const readiness = computeReadiness({
     tsb: physio.tsb, hrvStatus: analysis.hrv?.status, hrvRatio: physio.hrvRatio,
@@ -3734,12 +3584,12 @@ function computeDay({
   // checkin.minutes is the pre-availability way of saying "short on time today".
   const timeCap = [avail ? null : checkin.minutes, (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(avail?.minutes)].filter(Boolean);
   const ftp = (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.icu_ftp) || (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.ftp) || null;
-  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_10__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_10__.recentEftp)(activities, today), recentCurve });
+  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_9__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_9__.recentEftp)(activities, today), recentCurve });
   const adapted = cal.race || base.rest ? null : adaptWorkout(base, readiness.level, timeCap.length ? Math.min(...timeCap) : null, seasonState.phase);
   const strengthKind = week.find(d => d.date === today)?.strength || null;
   const strength = cal.race ? null : adaptStrength(strengthKind, (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.strengthLevel)(seasonState), readiness.level);
   const cycle = plan ? null : (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.suggestCycle)({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
-  const own = (w) => (w?.blocks ? { ...w, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.frTitle)(w.title), blocks: w.blocks.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] })) } : w);
+  const own = (w) => (w?.blocks ? { ...w, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.frTitle)(w.title), blocks: w.blocks.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
     today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, sleep: { ...sleep, used: sleepPts < 0 }, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
     // Compared with the session as planned, before the time available shortened it.
@@ -3764,8 +3614,8 @@ function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = []
   const overrides = season?.dayOverrides || {};
   const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder, season, today, weeks }) : null;
   const ftp = (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.icu_ftp) || (0,_number__WEBPACK_IMPORTED_MODULE_5__.num)(athlete?.ftp) || null;
-  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_10__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_10__.recentEftp)(activities, today), recentCurve });
-  const mine = (bs) => bs.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] }));
+  const targets = (0,_targets__WEBPACK_IMPORTED_MODULE_9__.personalTargets)({ ftp, eftp: (0,_targets__WEBPACK_IMPORTED_MODULE_9__.recentEftp)(activities, today), recentCurve });
+  const mine = (bs) => bs.map(b => ({ ...b, label: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.blockLabel)(b), pct: b.pct || targets.zones[b.zone] }));
 
   return Array.from({ length: weeks }, (_, w) => {
     const ref = dateOf(today);
@@ -3806,7 +3656,7 @@ function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = []
       const wo = (0,_periodization__WEBPACK_IMPORTED_MODULE_1__.pickWorkout)(d.type, d.minutes, state.phase, { ...progression, ...(d.family ? { family: d.family } : {}), ...(d.level ? { level: d.level } : {}) });
       const own = mine(wo.blocks);
       return {
-        ...d, source, blocks: own, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.frTitle)(wo.title), objective: wo.objective, tss: (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.estimateTss)(own),
+        ...d, source, blocks: own, title: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.frTitle)(wo.title), objective: wo.objective, tss: (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.estimateTss)(own),
         family: wo.family, familyLabel: wo.familyLabel, level: wo.level, levelCount: wo.levelCount,
       };
     });
@@ -3826,7 +3676,7 @@ function watchAhead(outlook, today, days = 6) {
   const out = {};
   outlook.flatMap(w => w.days).filter(d => d.date > today && d.date <= localDayKey(last) && !['planned', 'race'].includes(d.source)).forEach(d => {
     out[d.date] = d.type === 'rest' || !d.blocks?.length ? null : {
-      name: d.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.sessionText)(d.blocks, [d.objective, d.reason].filter(Boolean).join('\n')), type: 'Ride', category: 'WORKOUT',
+      name: d.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.sessionText)(d.blocks, [d.objective, d.reason].filter(Boolean).join('\n')), type: 'Ride', category: 'WORKOUT',
       moving_time: Math.round((0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(d.blocks) * 60), tags: [`coach:${d.type}`], trainingType: d.type,
     };
   });
@@ -3840,7 +3690,7 @@ function watchWorkout(day) {
   const why = whyChanged(day);
   const notes = [base.notes || adapted.objective, base.reason, day.sleep?.used && day.changes.length ? `${day.sleep.reason}.` : null, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
   return {
-    name: adapted.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.sessionText)(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
+    name: adapted.title, description: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.sessionText)(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
     moving_time: Math.round((0,_periodization__WEBPACK_IMPORTED_MODULE_1__.blocksMinutes)(adapted.blocks) * 60), tags: [`coach:${adapted.trainingType}`], trainingType: adapted.trainingType,
   };
 }
@@ -3849,7 +3699,7 @@ function watchWorkout(day) {
 function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
   const { cal, base, adapted, strength, readiness, analysis, week, physio, seasonState, form, level, phaseInfo, changes, cycle } = day;
   const wattsFor = (b) => {
-    const pct = b.pct || _targets__WEBPACK_IMPORTED_MODULE_10__.ZONE_PCT[b.zone];
+    const pct = b.pct || _targets__WEBPACK_IMPORTED_MODULE_9__.ZONE_PCT[b.zone];
     if (!ftp || !pct) return '';
     if (b.zone === 'Z7') return ' à fond';
     const [lo, hi] = pct.map(p => Math.round(ftp * p / 100));
@@ -3866,7 +3716,7 @@ function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
       type: TYPE_LABELS[adapted.trainingType] || adapted.trainingType,
       minutes: adapted.minutes,
       tss: (0,_coachEngine__WEBPACK_IMPORTED_MODULE_4__.estimateTss)(adapted.blocks),
-      lines: (0,_workoutText__WEBPACK_IMPORTED_MODULE_11__.groupSets)(adapted.blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || '')).slice(0, 5).map(({ n, steps }) => (n > 1
+      lines: (0,_workoutText__WEBPACK_IMPORTED_MODULE_10__.groupSets)(adapted.blocks).filter(g => g.n > 1 || !/échauff|retour/i.test(g.steps[0].label || '')).slice(0, 5).map(({ n, steps }) => (n > 1
         ? `${n}×${steps.filter(b => !isRest(b)).map(b => `${fmtDur(b.durationMin)}${wattsFor(b)}`).join(' + ')}${steps.some(isRest) ? ` / ${fmtDur(steps.find(isRest).durationMin)} facile` : ''}`
         : `${fmtDur(steps[0].durationMin)}${wattsFor(steps[0])} ${steps[0].label}`)),
       zones: adapted.blocks.map(b => [b.zone, Number(b.durationMin) || 0]),

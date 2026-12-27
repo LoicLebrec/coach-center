@@ -45,7 +45,7 @@ export default function MyTraining({ activities, wellness, events, plannedEvents
 
       <SeasonCard season={season} athlete={athlete} onAddRace={onAddRace} />
 
-      <LearnedCard activities={activities} wellness={wellness} responder={season.responder} trial={season.plan?.trial} />
+      <LearnedCard activities={activities} wellness={wellness} responder={season.responder} />
 
       {r.power.length > 0 && (
         <section className="card">
