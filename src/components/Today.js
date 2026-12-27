@@ -4,8 +4,8 @@ import { loadProfile } from '../services/athlete-profile';
 import { PHASES, PHASE_ORDER, DEFAULT_SEASON_CONFIG, CYCLE_FOCUS, blocksMinutes, nextLevelOf, seasonOf } from '../services/periodization';
 import { estimateTss } from '../services/coachEngine';
 import {
-  ZONE_PCT, TYPE_LABELS, CHECKIN_QUESTIONS, DEFAULT_CHECKIN, localDayKey, dayOf, num, fmtDur, groupBlocks,
-  computeDay, buildSnapshot, buildOutlook,
+  ZONE_PCT, TYPE_LABELS, CHECKIN_QUESTIONS, DEFAULT_CHECKIN, localDayKey, dayOf, num, fmtDur, groupSets,
+  computeDay, buildSnapshot, whyChanged, buildOutlook,
 } from '../services/dailyPlan';
 import { pushWidgetSnapshot } from '../services/widgetSnapshot';
 import { intervalsService } from '../services/intervals';
@@ -16,8 +16,8 @@ import ExerciseFigure from './ExerciseFigure';
 import SeasonLandscape from './SeasonLandscape';
 import RideFeedbackForm from './RideFeedbackForm';
 import { loadFeedback, typeFromRides } from '../services/rideFeedback';
-import { estimateFtp, ftpSuggestion, ftpTestDue } from '../services/ftp';
-import { loadAvailability, setAvailability, availabilityValue, availabilityLabel, AVAILABILITY_OPTIONS } from '../services/availability';
+import { estimateFtp, ftpSuggestion } from '../services/ftp';
+import { loadWeekTime, saveWeekTime, loadAvailability, setAvailability, availabilityValue, availabilityLabel, AVAILABILITY_OPTIONS } from '../services/availability';
 import Picto from './Pictos';
 
 /* ───────────────────────── helpers ───────────────────────── */
@@ -90,23 +90,29 @@ function ZoneBar({ blocks }) {
 
 // Collapse "W R W R W" runs (same work, same rest) into one "n × W / R" row.
 
+const wattsOf = (b, ftp) => {
+  const pct = b.pct || ZONE_PCT[b.zone];
+  if (!ftp || !pct) return b.zone;
+  if (b.zone === 'Z7') return 'à fond';
+  const [lo, hi] = pct.map(p => Math.round(ftp * p / 100));
+  return lo === hi ? `${lo} W` : `${lo}–${hi} W`;
+};
+
 function BlockList({ blocks, ftp }) {
   return (
     <ol className="today-blocks">
-      {groupBlocks(blocks).map((b, i) => {
-        const pct = ZONE_PCT[b.zone];
-        const watts = ftp && pct ? (b.zone === 'Z7' ? `> ${Math.round(ftp * 1.5)} W` : `${Math.round(ftp * pct[0] / 100)}–${Math.round(ftp * pct[1] / 100)} W`) : null;
-        return (
-          <li key={i}>
-            <span className="today-zone-dot" style={{ background: ZONE_COLORS[b.zone] || ZONE_COLORS.Z2 }} />
-            <span className="today-block-label">
-              {b.reps ? `${b.reps} × ${fmtDur(b.durationMin)} ${b.label}` : b.label}
-              {b.reps && <span className="today-block-rest"> / {fmtDur(b.rest.durationMin)} récup</span>}
+      {groupSets(blocks).map(({ n, steps }, i) => (
+        <li key={i} className={n > 1 ? 'is-set' : ''}>
+          {n > 1 && <span className="today-set">{n} fois</span>}
+          {steps.map((b, k) => (
+            <span key={k} className="today-step">
+              <span className="today-zone-dot" style={{ background: ZONE_COLORS[b.zone] || ZONE_COLORS.Z2 }} />
+              <span className="today-block-label">{b.label}</span>
+              <span className="today-block-meta">{fmtDur(b.durationMin)} · <b>{wattsOf(b, ftp)}</b></span>
             </span>
-            <span className="today-block-meta">{b.reps ? '' : `${fmtDur(b.durationMin)} · `}{b.zone}{watts ? ` · ${watts}` : ''}</span>
-          </li>
-        );
-      })}
+          ))}
+        </li>
+      ))}
     </ol>
   );
 }
@@ -648,10 +654,18 @@ function DataCard({ analysis }) {
   );
 }
 
+const WATCH_TEXT = {
+  sending: 'Envoi vers ta montre…',
+  sent: '✓ Envoyée vers ta montre et ton compteur. Synchronise-les avant de partir.',
+  own: '✓ Déjà dans ton calendrier Intervals.icu, qui l’envoie vers ta montre.',
+  off: 'Pas encore envoyée vers ta montre : active l’étape 3 de « Widget iPhone ».',
+  error: 'L’envoi vers ta montre a échoué. Rouvre l’app pour réessayer.',
+};
+
 /* ───────────────────────── main ───────────────────────── */
 
 export default function Today({
-  wellness = [], activities = [], athlete, events = [], plannedEvents = [], powerCurve = null, loading,
+  wellness = [], activities = [], athlete, events = [], plannedEvents = [], powerCurve = null, recentCurve = null, loading, onOpenSettings,
   onAddPlannedEvent, onRemovePlannedEvent, onExportToZwift, onSendToWahoo, onOpenCalendar, onUpdateFtp,
 }) {
   const today = localDayKey();
@@ -660,6 +674,7 @@ export default function Today({
   const [showSeasonSettings, setShowSeasonSettings] = useState(false);
   const [showNewCycle, setShowNewCycle] = useState(false);
   const [saved, setSaved] = useState(null);
+  const [watch, setWatch] = useState(null); // what the server did with the session: api/_server/watch.js
   const [busy, setBusy] = useState(false);
   const profile = useMemo(() => loadProfile() || {}, []);
 
@@ -725,11 +740,11 @@ export default function Today({
 
   const day = useMemo(() => computeDay({
     wellness, activities, athlete, events, plannedEvents, powerCurve,
-    season, profileWeaknesses: profile.weaknesses || [], checkin, today, responder, availability, feedback,
-  }), [wellness, activities, athlete, events, plannedEvents, powerCurve, season, profile.weaknesses, checkin, today, responder, availability, feedback]);
+    season, profileWeaknesses: profile.weaknesses || [], checkin, today, responder, availability, feedback, recentCurve,
+  }), [recentCurve, wellness, activities, athlete, events, plannedEvents, powerCurve, season, profile.weaknesses, checkin, today, responder, availability, feedback]);
   const {
     physio, cal, seasonState, analysis, readiness, base, adapted, strength, cycle, changes, form, phaseInfo,
-    level: lvl,
+    level: lvl, targets,
   } = day;
   const outlook = useMemo(() => buildOutlook({
     season, plannedEvents, events, weaknesses: day.weaknesses, today, weeks: 4, responder, availability, feedback,
@@ -771,7 +786,9 @@ export default function Today({
   useEffect(() => {
     // Before the first data arrives the day is computed from nothing: never send that to the widget.
     if (loading || (!wellness.length && !activities.length)) return undefined;
+    let alive = true;
     const timer = setTimeout(() => {
+      setWatch({ status: 'sending' });
       const horizon = localDayKey(new Date(Date.now() + 21 * 86400000));
       pushWidgetSnapshot(buildSnapshot(day, { ftp, source: 'app' }), {
         season,
@@ -783,9 +800,9 @@ export default function Today({
         availability: Object.fromEntries(Object.entries(availability).filter(([k]) => k <= horizon)),
         feedback: Object.fromEntries(Object.entries(feedback).filter(([k]) => k >= localDayKey(new Date(Date.now() - 42 * 86400000)))),
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      });
-    }, 2000);
-    return () => clearTimeout(timer);
+      }).then(w => { if (alive) setWatch(w); });
+    }, 1500);
+    return () => { alive = false; clearTimeout(timer); };
   }, [loading, day, ftp, athlete, season, profile.weaknesses, checkin, plannedEvents, today, responder, availability, feedback]);
 
   const handleSave = async () => {
@@ -810,6 +827,13 @@ export default function Today({
 
   // One "time available" for today, shared with the plan and the calendar.
   const TODAY_TIME_OPTIONS = ['', '30', '45', '60', '90', '120', '180', 'off'];
+  const [weekTime, setWeekTime] = useState(Array(7).fill(''));
+  useEffect(() => { loadWeekTime().then(setWeekTime); }, []);
+  const changeWeekTime = (i, v) => {
+    const next = weekTime.map((x, k) => (k === i ? v : x));
+    setWeekTime(next);
+    saveWeekTime(next).then(setAvail);
+  };
   const todayTime = availabilityValue(availability[today]) || (checkin.minutes ? String(checkin.minutes) : '');
   const setTodayTime = (v) => {
     if (checkin.minutes) updateCheckin({ minutes: null });
@@ -834,11 +858,9 @@ export default function Today({
   const [ftpDismissed, setFtpDismissed] = useState(null);
   const [ftpMsg, setFtpMsg] = useState(null);
   useEffect(() => { persistence.getPref('ftp-dismissed', null).then(setFtpDismissed).catch(() => { }); }, []);
-  const ftpProposal = onUpdateFtp ? ftpSuggestion(ftp, ftpEstimate, ftpDismissed) : null;
-  const testDue = !ftpProposal && ftpTestDue(athlete?.ftpSetAt, seasonState.phase);
-  const nextTestDay = useMemo(() => outlook.flatMap(w => w.days)
-    .find(d => d.date > today && d.date <= localDayKey(new Date(Date.now() + 10 * 86400000))
-      && ['threshold', 'sweetspot', 'vo2'].includes(d.type) && !d.unavailable), [outlook, today]);
+  // A lower estimate already eases the targets (services/targets): only a gain is worth asking about.
+  const higher = onUpdateFtp ? ftpSuggestion(ftp, ftpEstimate, ftpDismissed) : null;
+  const ftpProposal = higher?.delta > 0 ? higher : null;
   const acceptFtp = async () => {
     const res = await onUpdateFtp(ftpProposal.watts);
     setFtpMsg(res.synced ? `FTP passée à ${ftpProposal.watts} W, ici et sur Intervals.icu.`
@@ -871,6 +893,19 @@ export default function Today({
           <h2>Séance du jour</h2>
           {!noSession && <span className={`today-pill tone-${lvl.tone}`}>{lvl.title}</span>}
         </div>
+
+        {!cal.race && doneToday.rides.length === 0 && (
+          <div className="today-time">
+            <span>J’ai</span>
+            <div className="today-time-chips">
+              {TODAY_TIME_OPTIONS.map(v => (
+                <button key={v || 'plan'} type="button" className={(availability[today]?.usual && !v ? false : todayTime === v) ? 'on' : ''} onClick={() => setTodayTime(v)}>
+                  {v === '' ? 'Le temps prévu' : v === 'off' ? 'Pas le temps' : Number(v) < 60 ? `${v} min` : `${Math.floor(v / 60)} h${v % 60 ? ' 30' : ''}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {todayReview && (
           <div className="today-done">
@@ -918,12 +953,21 @@ export default function Today({
             <div className="today-session-title">{adapted.title}</div>
             <p className="today-hint">{[fmtDur(adapted.minutes), adapted.objective].filter(Boolean).join(' · ')}</p>
             {readiness.level !== 'go' && <p className="today-verdict-short">{lvl.text}</p>}
+            {whyChanged(day) ? <p className="today-verdict-short">{whyChanged(day)}</p>
+              : changes.length > 0 && <p className="today-verdict-short">Adapté aujourd’hui : {changes.join(', ')}.</p>}
             <ZoneBar blocks={adapted.blocks} />
             <BlockList blocks={adapted.blocks} ftp={ftp} />
             {base.notes && adapted.trainingType === base.trainingType && <p className="today-note">{base.notes}</p>}
 
+            {watch && WATCH_TEXT[watch.status] && (
+              <p className={`today-watch is-${watch.status}`} role="status">
+                {WATCH_TEXT[watch.status]}
+                {watch.status === 'off' && onOpenSettings && <button type="button" className="today-link" onClick={onOpenSettings}>Ouvrir les réglages</button>}
+              </p>
+            )}
+
             <div className="today-actions">
-              {onAddPlannedEvent && (base.source !== 'planned' || changes.length > 0) && (
+              {(!watch || watch.status === 'off') && onAddPlannedEvent && (base.source !== 'planned' || changes.length > 0) && (
                 <button className="btn btn-primary" onClick={handleSave} disabled={busy}>
                   {cal.planned?._local ? 'Remplacer dans le calendrier' : 'Ajouter au calendrier'}
                 </button>
@@ -941,6 +985,7 @@ export default function Today({
 
             <details className="today-why">
               <summary>Pourquoi cette séance ?</summary>
+              {base.source !== 'planned' && targets.why && <p className="today-hint">{targets.why}</p>}
               <div className="today-plan-line">
                 {base.source === 'planned' && <>Prévu : <strong>{base.title}</strong> · {Math.round(blocksMinutes(base.blocks))} min</>}
                 {base.source === 'planned-matched' && <>Prévu : <strong>{base.plannedName}</strong> — structure tirée de la bibliothèque</>}
@@ -1005,16 +1050,6 @@ export default function Today({
               </div>
             </div>
           ))}
-          <div className="today-q">
-            <div className="today-q-label">Temps dispo</div>
-            <div className="today-seg">
-              {TODAY_TIME_OPTIONS.map(v => (
-                <button key={v || 'plan'} type="button" className={todayTime === v ? 'on' : ''} onClick={() => setTodayTime(v)}>
-                  {v === '' ? 'Comme prévu' : v === 'off' ? 'Pas dispo' : Number(v) < 60 ? `${v}′` : `${Math.floor(v / 60)}h${v % 60 ? '30' : ''}`}
-                </button>
-              ))}
-            </div>
-          </div>
           <label className="today-sick">
             <input type="checkbox" checked={!!checkin.sick} onChange={e => updateCheckin({ sick: e.target.checked })} />
             Malade ou douleur
@@ -1034,6 +1069,20 @@ export default function Today({
       </details>
 
 
+      <details className="today-card today-fold">
+        <summary><span className="today-fold-title">Mon temps chaque semaine</span></summary>
+        <p className="today-hint">Tes séances tiennent dans ce temps. Tu peux toujours changer un jour précis plus haut.</p>
+        <div className="today-weektime">
+          {['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'].map((d, i) => (
+            <label key={d}><span>{d}</span>
+              <select value={weekTime[i]} onChange={e => changeWeekTime(i, e.target.value)}>
+                {AVAILABILITY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.value === '' ? 'Sans limite' : o.label}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      </details>
+
       {yesterdayRides.length > 0 && !feedback[yesterdayKey] && (
         <section className="today-card">
           <div className="today-card-head"><h2>Ta sortie d’hier</h2></div>
@@ -1044,7 +1093,7 @@ export default function Today({
 
       {(ftpProposal || ftpMsg) && (
         <section className="today-card ftp-card">
-          <div className="today-card-head"><h2>{ftpMsg ? 'FTP mise à jour' : ftpProposal.delta > 0 ? 'Ta FTP a progressé' : 'Ta FTP a baissé'}</h2></div>
+          <div className="today-card-head"><h2>{ftpMsg ? 'FTP mise à jour' : 'Ta FTP a progressé'}</h2></div>
           {ftpMsg ? <p className="today-hint">{ftpMsg} Zones, intensité et charge sont recalculées.</p> : (
             <>
               <p className="today-hint">
@@ -1057,21 +1106,6 @@ export default function Today({
                 <button type="button" className="btn" onClick={dismissFtp}>Pas maintenant</button>
               </div>
             </>
-          )}
-        </section>
-      )}
-
-      {testDue && (
-        <section className="today-card ftp-card">
-          <div className="today-card-head"><h2>Un test FTP ?</h2></div>
-          <p className="today-hint">
-            Ta FTP n’a pas bougé depuis plus de 8 semaines. Un test de 20 min recale tes zones.
-            {nextTestDay ? ` Il peut remplacer ta séance ${TYPE_LABELS[nextTestDay.type].toLowerCase()} du ${fmtDay(nextTestDay.date)}.` : ''}
-          </p>
-          {nextTestDay && (
-            <button type="button" className="btn btn-primary" onClick={() => editDays({ [nextTestDay.date]: { type: 'test', minutes: 75 } })}>
-              Programmer le test le {fmtDay(nextTestDay.date)}
-            </button>
           )}
         </section>
       )}

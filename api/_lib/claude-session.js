@@ -2,7 +2,6 @@
  * Sessions written by Claude (api/_server/mcp.js) live in the Intervals.icu calendar, one per
  * day, as standard workout text, so they also reach the bike computer.
  */
-const UID_PREFIX = 'coach-claude-';
 const TYPES = ['rest', 'recovery', 'endurance', 'durability', 'tempo', 'force', 'sweetspot', 'threshold', 'vo2', 'anaerobic', 'sprint', 'race_sim', 'openers', 'test'];
 
 const fail = (msg) => { throw new Error(msg); };
@@ -69,7 +68,6 @@ function toEvent(a, today) {
   // Notes come first, with no leading dash or "5x" that Intervals.icu would read as a step.
   const notes = String(a.notes || '').slice(0, 600).split('\n').map(l => l.replace(/^[\s\-*•]+/, '').replace(/^(\d+)\s*x\b/i, '$1 ×').trim()).filter(Boolean).join('\n');
   return {
-    uid: UID_PREFIX + date,
     category: race ? `RACE_${race}` : 'WORKOUT',
     type: 'Ride',
     start_date_local: `${date}T00:00:00`,
@@ -80,4 +78,4 @@ function toEvent(a, today) {
   };
 }
 
-module.exports = { UID_PREFIX, TYPES, toEvent, stepsToText };
+module.exports = { TYPES, toEvent, stepsToText };

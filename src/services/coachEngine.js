@@ -62,7 +62,7 @@ const ZONE_IF = { Z1: 0.5, Z2: 0.65, Z3: 0.83, Z4: 0.98, Z5: 1.13, Z6: 1.35, Z7:
 export function estimateTss(blocks = []) {
   return Math.round(blocks.reduce((s, b) => {
     const h = (Number(b.durationMin) || 0) / 60;
-    const f = ZONE_IF[b.zone] ?? 0.65;
+    const f = b.pct ? Math.min(1.7, (b.pct[0] + b.pct[1]) / 200) : ZONE_IF[b.zone] ?? 0.65;
     return s + h * f * f * 100;
   }, 0));
 }

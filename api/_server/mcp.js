@@ -10,16 +10,15 @@
  * (widget_intervals, encrypted) never leaves the server.
  */
 const express = require('express');
-const axios = require('axios');
 const { randomBytes, createHash } = require('crypto');
 const { authMiddleware } = require('./auth');
 const { get, run } = require('./db');
 const { decrypt } = require('./crypto');
-const { refreshUser, dayInZone } = require('./widget-refresh');
-const { UID_PREFIX, TYPES, toEvent } = require('../_lib/claude-session');
+const { refreshUser, dayInZone, icuCall } = require('./widget-refresh');
+const { coachEvents, remember, forget } = require('./watch');
+const { TYPES, toEvent } = require('../_lib/claude-session');
 
 const router = express.Router();
-const ICU = 'https://intervals.icu/api/v1';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const hash = (t) => createHash('sha256').update(t).digest('hex');
 
@@ -121,21 +120,27 @@ async function session(userId) {
   if (!creds) throw new Error('Intervals.icu is not connected on the server. In Coach Center: Réglages, Widget iPhone, étape 3.');
   const row = await get('SELECT data, context FROM widget_snapshots WHERE user_id = ?', [userId]);
   const context = row?.context ? JSON.parse(row.context) : {};
-  const auth = { username: 'API_KEY', password: decrypt(creds.enc_api_key) };
-  const call = async (method, path, params, data) => {
-    try {
-      return (await axios({ method, url: `${ICU}/athlete/${encodeURIComponent(creds.athlete_id)}${path}`, auth, params, data, timeout: 20000 })).data;
-    } catch (err) {
-      // Never pass the axios error on: its config holds the API key.
-      throw new Error(`Intervals.icu: ${err.response?.status || err.code || 'no answer'}`);
-    }
-  };
+  const call = icuCall(creds.athlete_id, decrypt(creds.enc_api_key));
   return { call, context, today: dayInZone(context.tz), snapshot: row?.data ? JSON.parse(row.data) : null };
 }
 
 function zones(times) {
   if (!Array.isArray(times)) return null;
   return Object.fromEntries(times.filter(t => /^Z\d$/.test(t.id) && t.secs >= 30).map(t => [t.id, Math.round(t.secs / 60)]));
+}
+
+async function removeEvent(userId, s, eventId) {
+  await s.call('delete', `/events/${encodeURIComponent(eventId)}`);
+  await forget(userId, eventId);
+}
+
+/** Our events of a day. The `coach:` tag marks sessions saved before coach_events existed. */
+async function ownEvents(userId, s, day) {
+  const events = (await s.call('get', '/events', { oldest: day, newest: day })) || [];
+  const rows = await coachEvents(userId);
+  const mine = events.map(e => rows.find(r => r.eventId === String(e.id))
+    || ((e.tags || []).some(t => /^coach:/.test(t)) ? { eventId: String(e.id), day, kind: 'claude' } : null)).filter(Boolean);
+  return { events, mine };
 }
 
 const HANDLERS = {
@@ -178,12 +183,15 @@ const HANDLERS = {
     const from = isDay(a.from) ? a.from : s.today;
     const to = isDay(a.to) ? a.to : shift(from, 28);
     const events = await s.call('get', '/events', { oldest: from, newest: to });
+    const ours = new Map((await coachEvents(userId)).map(r => [r.eventId, r]));
     return {
       today: s.today,
       events: (events || []).map(e => compact({
         day: String(e.start_date_local || '').slice(0, 10), kind: e.category, name: e.name, description: e.description?.slice(0, 1200),
         min: e.moving_time ? Math.round(e.moving_time / 60) : null, load: e.icu_training_load,
-        byClaude: String(e.uid || '').startsWith(UID_PREFIX) || null,
+        byClaude: ours.get(String(e.id))?.kind === 'claude' || null,
+        byApp: ours.get(String(e.id))?.kind === 'auto' || null,
+        original: ours.get(String(e.id))?.base?.name,
       })),
     };
   },
@@ -191,20 +199,28 @@ const HANDLERS = {
   async save_session(userId, a) {
     const s = await session(userId);
     const event = toEvent(a, s.today);
-    const saved = await s.call('post', '/events', { upsertOnUid: true }, event);
-    const widget = await refreshUser(userId, { force: true });
-    return compact({ saved: a.date, name: event.name, min: event.moving_time ? Math.round(event.moving_time / 60) : null, load: saved?.icu_training_load, widget: widget.status });
+    const { mine } = await ownEvents(userId, s, a.date);
+    // One event per day: update the first, remove any other, start again from this plan.
+    const [first, ...extra] = mine;
+    const saved = first
+      ? await s.call('put', `/events/${encodeURIComponent(first.eventId)}`, null, { moving_time: 0, ...event })
+      : await s.call('post', '/events', null, event);
+    const id = first?.eventId ?? saved?.id;
+    if (id == null) throw new Error('Intervals.icu did not confirm the session');
+    await remember(userId, { eventId: id, day: a.date, kind: 'claude', type: a.race ? null : a.type });
+    for (const e of extra) await removeEvent(userId, s, e.eventId);
+    const done = await refreshUser(userId, { force: true });
+    return compact({ saved: a.date, name: event.name, min: event.moving_time ? Math.round(event.moving_time / 60) : null, load: saved?.icu_training_load, widget: done.status, watchToday: done.watch?.status });
   },
 
   async delete_session(userId, a) {
     if (!isDay(a.date)) throw new Error('date must be YYYY-MM-DD');
     const s = await session(userId);
-    const events = await s.call('get', '/events', { oldest: a.date, newest: a.date });
-    const mine = (events || []).find(e => e.uid === UID_PREFIX + a.date);
-    if (!mine) return { deleted: false, reason: 'No session saved by Claude on that day' };
-    await s.call('delete', `/events/${encodeURIComponent(mine.id)}`);
-    const widget = await refreshUser(userId, { force: true });
-    return { deleted: a.date, name: mine.name, widget: widget.status };
+    const { mine } = await ownEvents(userId, s, a.date);
+    if (!mine.length) return { deleted: false, reason: 'No session saved by Claude on that day' };
+    for (const e of mine) await removeEvent(userId, s, e.eventId);
+    const done = await refreshUser(userId, { force: true });
+    return { deleted: a.date, count: mine.length, widget: done.status };
   },
 };
 

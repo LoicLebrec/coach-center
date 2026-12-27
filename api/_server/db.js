@@ -178,6 +178,19 @@ const initDb = async () => {
       )
     `);
 
+    // Calendar events written by this app (see api/_server/watch.js)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS coach_events (
+        user_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        event_id  TEXT NOT NULL,
+        day       TEXT NOT NULL,
+        kind      TEXT NOT NULL,
+        type      TEXT,
+        base      TEXT,
+        PRIMARY KEY (user_id, event_id)
+      )
+    `);
+
     // Wrong passwords, by hashed account and address (see auth.js)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS login_attempts (

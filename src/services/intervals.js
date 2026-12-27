@@ -1,3 +1,4 @@
+import { sessionText } from './workoutText';
 /**
  * Intervals.icu API Service
  * 
@@ -217,24 +218,9 @@ class IntervalsService {
 }
 
 /**
- * Converts workoutBlocks to a readable text description for the Intervals.icu
- * event description field (used when workout_doc structured format is not needed).
- */
-function blocksToDescription(blocks = [], notes = '') {
-  if (!blocks.length) return notes;
-  const lines = blocks.map(b => {
-    const dur = b.durationMin != null ? `${b.durationMin}min` : '';
-    const zone = b.zone || '';
-    return [b.label, dur, zone].filter(Boolean).join(' · ');
-  });
-  const blockText = lines.join('\n');
-  return notes ? `${notes}\n\n${blockText}` : blockText;
-}
-
-/**
  * Converts a local planned-event object into an Intervals.icu event payload.
  * Uses the minimal required fields that the Intervals.icu API accepts.
- * Workout structure is described as plain text in the description field.
+ * The steps go in as workout text, which Intervals.icu turns into a session for the watch.
  */
 export function buildIcuEventPayload(event) {
   const dateStr = String(event.start_date_local || event.date || '').slice(0, 10);
@@ -242,11 +228,11 @@ export function buildIcuEventPayload(event) {
   const startLocal = dateStr || new Date().toISOString().slice(0, 10);
   const name = (event.title || event.name || 'Workout').slice(0, 100);
   const isRace = (event.kind || '').toLowerCase() === 'race';
-  const description = blocksToDescription(event.workoutBlocks, event.notes);
+  const description = event.workoutBlocks?.length ? sessionText(event.workoutBlocks, event.notes) : event.notes || '';
 
   return {
     category: isRace ? 'RACE' : 'WORKOUT',
-    start_date_local: startLocal,
+    start_date_local: `${startLocal}T00:00:00`,
     name,
     description,
     type: event.type || event.event_type || 'Ride',

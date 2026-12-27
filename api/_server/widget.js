@@ -4,6 +4,7 @@ const { authMiddleware } = require('./auth');
 const { get, run } = require('./db');
 const { encrypt } = require('./crypto');
 const { refreshUser, refreshAllUsers } = require('./widget-refresh');
+const { coachEvents } = require('./watch');
 
 const router = express.Router();
 
@@ -37,7 +38,18 @@ router.post('/snapshot', authMiddleware, async (req, res) => {
       'UPDATE widget_snapshots SET data = ?, context = COALESCE(?, context), source = ?, updated_at = NOW() WHERE user_id = ?',
       [json, context, 'app', req.userId]
     );
-    res.json({ success: true, token });
+    // Same computation on the server, which also puts the session in the calendar the watch reads.
+    const done = context ? await refreshUser(req.userId, { force: true }) : null;
+    res.json({ success: true, token, watch: done?.watch || (done ? { status: done.status === 'no-credentials' ? 'off' : 'error' } : null) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/** GET /api/widget/events — which calendar events are ours, with their original. */
+router.get('/events', authMiddleware, async (req, res) => {
+  try {
+    res.json({ events: await coachEvents(req.userId) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
