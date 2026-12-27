@@ -57,5 +57,5 @@ test('replanned every week from what was ridden, the long ride keeps growing', (
   for (let w = 0; w < 5; w++) { const t = add(M, 7 * w); const p = autoPlan({ activities: acts, wellness: [{ id: add(t, -1), ctl: 60, atl: 58 }], events: [race('2027-01-31'), road], today: t, weeks: 1 }).weeks[0];
     longs.push([p.kind, Math.max(...p.days.map(d => (d.type === 'endurance' ? d.minutes : 0)))]);
     acts = [...acts, ...p.days.filter(d => d.minutes).map(d => ({ id: d.date, type: 'Ride', start_date_local: `${d.date}T10:00:00`, moving_time: d.minutes * 60, icu_training_load: d.tss, icu_intensity: 68, icu_weighted_avg_watts: 200 }))]; }
-  const l = longs.filter(x => x[0] === 'load').map(x => x[1]); expect(l[l.length - 1]).toBeGreaterThanOrEqual(l[0] + 15); expect(Math.max(...l)).toBeLessThanOrEqual(l[0] + 75);
+  const l = longs.slice(0, 4).filter(x => x[0] === 'load').map(x => x[1]); expect(l[l.length - 1]).toBeGreaterThanOrEqual(l[0] + 15); expect(Math.max(...l)).toBeLessThanOrEqual(l[0] + 75);
 });

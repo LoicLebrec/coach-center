@@ -2143,7 +2143,7 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
   const lastHard = [...new Set(activities.filter(a => dayOf(a) < today && (0,_coachEngine__WEBPACK_IMPORTED_MODULE_0__.isHardActivity)(a)).map(dayOf))].sort().pop() || null;
 
   // The long ride may grow towards what was really ridden these last four months, a quarter of an hour at a time.
-  const longest = clamp(r15(Math.max(0, ...activities.filter(a => dayOf(a) >= add(today, -120) && /ride/i.test(a.type || '')).map(a => ((0,_number__WEBPACK_IMPORTED_MODULE_1__.num)(a.moving_time) || 0) / 60)) * 0.75), 90, 210);
+  const longest = clamp(r15(Math.max(0, ...activities.filter(a => dayOf(a) >= add(today, -120) && /ride/i.test(a.type || '')).map(a => ((0,_number__WEBPACK_IMPORTED_MODULE_1__.num)(a.moving_time) || 0) / 60)) * 0.9), 90, 210);
   // Read again each week from the two longest rides of the last four weeks; one big day out does not set the bar.
   const [l1 = 0, l2 = 0] = activities.filter(a => dayOf(a) >= add(today, -28) && dayOf(a) < today && /ride/i.test(a.type || '')).map(a => ((0,_number__WEBPACK_IMPORTED_MODULE_1__.num)(a.moving_time) || 0) / 60).sort((a, b) => b - a);
   const usualLong = r15(Math.min((l1 + l2) / 2, l2 + 30));
@@ -2211,7 +2211,16 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
       // 4 sessions in 6 days (the studies use 5), a day off in the middle.
       const at4 = [1, 2, 4, 5].map(k => days[k]).filter(d => d.cap >= 45 && (d.past || (d.open && !d.fixed)));
       keys = at4.length >= 3 ? at4.filter(d => !d.past) : placeKeys(days, 2, blocked);
-    } else keys = placeKeys(days, Math.max(0, Math.min(want - already, left <= 3 ? 1 : 2)), blocked);
+    } else {
+      const n = Math.max(0, Math.min(want - already, left <= 3 ? 1 : 2));
+      keys = placeKeys(days, n, blocked);
+      // The day with the most time belongs to the long ride, unless the hard sessions fit nowhere else.
+      const roomy = kind === 'load' && !focus.includes('durability') && [...days].filter(d => d.open && !d.fixed && d.long >= (roadSoon || ph.phase === 'build' ? 90 : 120)).sort((a, b) => b.long - a.long)[0];
+      if (roomy && keys.includes(roomy)) {
+        const other = placeKeys(days.filter(d => d !== roomy), n, blocked);
+        if (other.length === keys.length) keys = other;
+      }
+    }
     const order = keys.map((_, k) => focus[(already + k) % Math.max(1, focus.length)] || 'vo2');
     // Efforts on tired legs need the day with the most time.
     if (order.length === 2 && order[1] === 'durability' && keys[0].long > keys[1].long) order.reverse();
@@ -2248,8 +2257,8 @@ function autoPlan({ activities = [], wellness = [], events = [], availability = 
     let todo = Math.max(0, load - sum(days.map(d => d.tss || 0))) / EASY_RATE * 60;
     // One long ride on the day that allows it, away from the eve of a hard day when possible.
     const eve = (d) => HARD.includes(days.find(x => x.date === add(d.date, 1))?.type);
-    const long = kind === 'load' && todo >= 210 ? [...ride].sort((a, b) => (b.long - (eve(b) ? 45 : 0)) - (a.long - (eve(a) ? 45 : 0)))[0] : null;
-    if (long && long.long >= 105) {
+    const long = kind === 'load' && todo >= (roadSoon || ph.phase === 'build' ? 165 : 210) ? [...ride].sort((a, b) => (b.long - (eve(b) ? 45 : 0)) - (a.long - (eve(a) ? 45 : 0)))[0] : null;
+    if (long && long.long >= (roadSoon || ph.phase === 'build' ? 90 : 105)) {
       if (roadSoon || ph.phase === 'build') grown += 15;
       const top = long.capped ? long.long : Math.max(Math.min(long.long, 120), Math.min(longest, usualLong + grown));
       const m = Math.min(top, Math.max(105, r15(todo * (roadSoon ? 0.5 : 0.45))));
