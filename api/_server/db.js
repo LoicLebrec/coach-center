@@ -167,7 +167,7 @@ const initDb = async () => {
       )
     `);
 
-    // Key of the Claude connector (see api/mcp.js), stored hashed
+    // Key of the Claude connector (see api/_server/mcp.js), stored hashed
     await pool.query(`
       CREATE TABLE IF NOT EXISTS mcp_keys (
         user_id       TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -177,7 +177,7 @@ const initDb = async () => {
       )
     `);
 
-    // Backup of the browser-side stores (see api/user-store.js)
+    // Backup of the browser-side stores (see api/_server/user-store.js)
     await pool.query(`
       CREATE TABLE IF NOT EXISTS user_store (
         user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

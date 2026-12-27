@@ -5,7 +5,7 @@
 const path = require('path');
 require(path.join(__dirname, '../api/node_modules/dotenv')).config({ path: path.join(__dirname, '../api/.env') });
 const bcrypt = require(path.join(__dirname, '../api/node_modules/bcryptjs'));
-const { pool, get, run } = require('../api/db');
+const { pool, get, run } = require('../api/_server/db');
 
 (async () => {
   const [email, password] = process.argv.slice(2);

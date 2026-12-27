@@ -16,7 +16,7 @@ const { authMiddleware } = require('./auth');
 const { get, run } = require('./db');
 const { decrypt } = require('./crypto');
 const { refreshUser, dayInZone } = require('./widget-refresh');
-const { UID_PREFIX, TYPES, toEvent } = require('./_lib/claude-session');
+const { UID_PREFIX, TYPES, toEvent } = require('../_lib/claude-session');
 
 const router = express.Router();
 const ICU = 'https://intervals.icu/api/v1';

@@ -1,5 +1,5 @@
 /**
- * Sessions written by Claude (api/mcp.js) live in the Intervals.icu calendar, one per
+ * Sessions written by Claude (api/_server/mcp.js) live in the Intervals.icu calendar, one per
  * day, as standard workout text, so they also reach the bike computer.
  */
 const UID_PREFIX = 'coach-claude-';
