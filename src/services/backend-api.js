@@ -226,6 +226,10 @@ class BackendService {
         return this.request('GET', `/widget/data?oldest=${oldest}&newest=${newest}&until=${until}`);
     }
 
+    async getResponderProfile() {
+        return this.request('GET', '/widget/response');
+    }
+
     async getCoachEvents() {
         return (await this.request('GET', '/widget/events')).events || [];
     }

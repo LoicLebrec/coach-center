@@ -3,7 +3,7 @@ const { randomBytes } = require('crypto');
 const { authMiddleware } = require('./auth');
 const { get, run } = require('./db');
 const { encrypt } = require('./crypto');
-const { refreshUser, refreshAllUsers, readForApp } = require('./widget-refresh');
+const { refreshUser, refreshAllUsers, readForApp, responseFor } = require('./widget-refresh');
 const { coachEvents } = require('./watch');
 
 const router = express.Router();
@@ -55,6 +55,15 @@ router.get('/data', authMiddleware, async (req, res) => {
     const data = await readForApp(req.userId, { oldest: oldest < floor ? floor : oldest, newest, until });
     if (!data) return res.status(404).json({ error: 'Aucune clé Intervals.icu sur le serveur' });
     res.set('Cache-Control', 'no-store').json(data);
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+/** GET /api/widget/response — measured response to training, for a device without its own key. */
+router.get('/response', authMiddleware, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store').json({ profile: await responseFor(req.userId) });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }

@@ -6,7 +6,7 @@
 const axios = require('axios');
 const { get, run, all } = require('./db');
 const { decrypt } = require('./crypto');
-const { computeDay, buildSnapshot, buildOutlook, watchAhead, restoreEvents } = require('../_lib/daily-plan');
+const { profileFromData, weekRanges, computeDay, buildSnapshot, buildOutlook, watchAhead, restoreEvents } = require('../_lib/daily-plan');
 const { coachEvents, syncToday, syncAhead } = require('./watch');
 
 const ICU = 'https://intervals.icu/api/v1';
@@ -153,4 +153,17 @@ async function readForApp(userId, { oldest, newest, until }) {
   return { wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEvents: coachEventRows };
 }
 
-module.exports = { readForApp, icuCall, refreshUser, refreshAllUsers, dayInZone };
+/** How two years of training blocks changed this athlete's power. Only the result leaves the server. */
+async function responseFor(userId) {
+  const creds = await get('SELECT athlete_id, enc_api_key FROM widget_intervals WHERE user_id = ?', [userId]);
+  if (!creds) return null;
+  const call = icuCall(creds.athlete_id, decrypt(creds.enc_api_key));
+  const newest = dayInZone(null); const oldest = dayInZone(null, -730);
+  const [activities, curves] = await Promise.all([
+    call('get', '/activities', { oldest, newest }),
+    call('get', '/power-curves', { type: 'Ride', curves: weekRanges(oldest, newest).join(',') }),
+  ]);
+  return profileFromData(activities || [], curves);
+}
+
+module.exports = { responseFor, readForApp, icuCall, refreshUser, refreshAllUsers, dayInZone };

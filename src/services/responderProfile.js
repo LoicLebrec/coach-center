@@ -270,15 +270,15 @@ export function profileFromData(activities, curves, model = MODEL) {
 
 export const TRAIT_TEXT = {
   volume: {
-    1: { label: 'Répond au volume', plan: 'endurance +15 %' },
-    '-1': { label: 'Moins de volume suffit', plan: 'endurance −15 %' },
+    1: { label: 'Répond au volume', plan: 'plus d’endurance' },
+    '-1': { label: 'Moins de volume suffit', plan: 'moins d’endurance' },
   },
   intensity: {
     1: { label: 'Répond à l’intensité', plan: 'séances dures un niveau au-dessus' },
     '-1': { label: 'Intensité moins efficace', plan: 'séances dures un niveau en dessous' },
   },
   rest: {
-    1: { label: 'Progresse avec plus de repos', plan: 'vendredi récup → repos' },
-    '-1': { label: 'Le repos complet te coûte', plan: 'lundi repos → récup 45′' },
+    1: { label: 'Progresse avec plus de repos', plan: 'un jour de repos en plus' },
+    '-1': { label: 'Le repos complet te coûte', plan: 'un jour de repos en moins' },
   },
 };

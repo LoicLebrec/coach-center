@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import { readTraining, hm } from '../services/personal';
 import { localDayKey, mergeCalendar, isRace, dayOf } from '../services/dailyPlan';
 import SeasonCard from './SeasonCard';
+import LearnedCard from './LearnedCard';
+import { useSeasonPlan } from '../services/useSeasonPlan';
 
 const short = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'numeric' });
 
@@ -10,6 +12,7 @@ export default function MyTraining({ activities, wellness, events, plannedEvents
   const today = localDayKey();
   const curves = useMemo(() => ({ list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] }), [recentCurve, yearCurve]);
   const r = useMemo(() => readTraining({ activities, wellness, curves, today }), [activities, wellness, curves, today]);
+  const season = useSeasonPlan({ activities, wellness, events, plannedEvents, recentCurve, yearCurve });
   const race = useMemo(() => mergeCalendar(plannedEvents || [], events || []).filter(e => isRace(e) && dayOf(e) >= today)
     .sort((a, b) => dayOf(a).localeCompare(dayOf(b)))[0], [events, plannedEvents, today]);
   const raceDays = race ? Math.round((new Date(`${dayOf(race)}T12:00:00`) - new Date(`${today}T12:00:00`)) / 86400000) : null;
@@ -40,7 +43,9 @@ export default function MyTraining({ activities, wellness, events, plannedEvents
         </section>
       )}
 
-      <SeasonCard activities={activities} wellness={wellness} events={events} plannedEvents={plannedEvents} recentCurve={recentCurve} yearCurve={yearCurve} athlete={athlete} onAddRace={onAddRace} />
+      <SeasonCard season={season} athlete={athlete} onAddRace={onAddRace} />
+
+      <LearnedCard activities={activities} wellness={wellness} responder={season.responder} trial={season.plan?.trial} />
 
       {r.power.length > 0 && (
         <section className="card">

@@ -168,7 +168,7 @@ const PHASE_MAX_HARD = { transition: 0, base: 2, build: 3, competition: 3, peak:
 /**
  * Everything the data says, before choosing a session.
  */
-export function analyzeTraining({ wellness = [], activities = [], athlete = null, powerCurve = null, seasonState = null, weekLoad = null, today = dayKey(new Date()) }) {
+export function analyzeTraining({ wellness = [], activities = [], athlete = null, powerCurve = null, seasonState = null, weekLoad = null, shock = false, today = dayKey(new Date()) }) {
   const signals = [];
   const phase = seasonState?.phase || 'base';
 
@@ -264,7 +264,8 @@ export function analyzeTraining({ wellness = [], activities = [], athlete = null
     perDay: remaining != null && daysLeft > 0 ? Math.round(remaining / daysLeft) : null,
     hard: hardThisWeek,
     hardToday: todayActs.some(isHardActivity),
-    maxHard: seasonState?.isRecoveryWeek ? 1 : (PHASE_MAX_HARD[phase] ?? 2),
+    shock,
+    maxHard: shock ? 4 : seasonState?.isRecoveryWeek ? 1 : (PHASE_MAX_HARD[phase] ?? 2),
   };
 
   const split = { low: 0, mid: 0, high: 0 };
@@ -321,10 +322,10 @@ export function decideSession(candidate, analysis) {
   if (hard && hrv?.status === 'low') {
     changes.push({ text: 'VFC basse → pas d’intensité', ref: 'Plews 2013' });
     type = 'endurance'; minutes = Math.round((minutes || 60) * 0.75);
-  } else if (hard && load.acwr != null && load.acwr > 1.5) {
+  } else if (hard && load.acwr != null && load.acwr > (week.shock ? 1.8 : 1.5)) {
     changes.push({ text: `ATL/CTL ${load.acwr.toFixed(2)} → endurance`, ref: 'Gabbett 2016' });
     type = 'endurance';
-  } else if (hard && lastHard && lastHard.daysAgo < 2) {
+  } else if (hard && lastHard && lastHard.daysAgo < 2 && !week.shock) {
     changes.push({ text: 'Séance dure hier → intensité décalée à demain', ref: 'Seiler 2010' });
     type = 'endurance';
   } else if (hard && week.hard >= week.maxHard) {

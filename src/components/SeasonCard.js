@@ -1,5 +1,4 @@
 import React from 'react';
-import { useSeasonPlan } from '../services/useSeasonPlan';
 import Picto from './Pictos';
 import RaceForm from './RaceForm';
 
@@ -7,8 +6,8 @@ const d = (k) => new Date(`${k}T12:00:00`).toLocaleDateString('fr-FR', { day: 'n
 const h = (min) => `${Math.round(min / 30) / 2} h`.replace('.', ',');
 
 /** The season ahead, week by week, and what it rests on. */
-export default function SeasonCard({ activities, wellness, events, plannedEvents, recentCurve, yearCurve, athlete, onAddRace }) {
-  const plan = useSeasonPlan({ activities, wellness, events, plannedEvents, recentCurve, yearCurve });
+export default function SeasonCard({ season, athlete, onAddRace }) {
+  const { plan, shock, setShock } = season;
   if (plan === undefined) return null;
   if (!plan) return <section className="card"><h2>Ton plan</h2><p className="mytrain-note">Tu as choisi la phase à la main. Remets « Automatique » dans Aujourd’hui, « Comprendre ma forme et mon plan », pour que l’app construise la saison.</p></section>;
   const max = Math.max(...plan.weeks.map(w => w.planned), 1);
@@ -22,15 +21,17 @@ export default function SeasonCard({ activities, wellness, events, plannedEvents
           <li key={w.start} className={`is-${w.kind}`}>
             <span className="season-date">{d(w.start)}</span>
             <div>
-              <b>{w.kind === 'break' ? 'Coupure' : w.kind === 'light' ? 'Semaine légère' : w.kind === 'race' ? 'Semaine d’objectif' : w.label}</b>
+              <b>{w.kind === 'shock' ? 'Bloc concentré' : w.kind === 'break' ? 'Coupure' : w.kind === 'light' ? 'Semaine légère' : w.kind === 'race' ? 'Semaine d’objectif' : w.label}</b>
               {w.focus.length > 0 && <span>{w.focus.join(', ')}</span>}
               {w.races.map(r => <span key={r.date + r.name} className="season-race"><Picto name="flag" size={14} /> {r.name}, {d(r.date)}</span>)}
+              {w.kind === 'shock' && <span>4 séances courtes et intenses en 6 jours, puis une semaine légère. <button type="button" className="season-link" onClick={() => setShock(false)}>Mettre une semaine normale</button></span>}
               <i><em style={{ width: `${(w.planned / max) * 100}%` }} /></i>
             </div>
             <span className="season-load">{w.planned}<small>{h(w.minutes)}</small></span>
           </li>
         ))}
       </ol>
+      {!shock && <p className="mytrain-note"><button type="button" className="season-link" onClick={() => setShock(true)}>Remettre le bloc concentré</button></p>}
       <p className="mytrain-note">À droite : la charge, puis les heures à vélo hors course. Le plan se recalcule après chaque sortie.</p>
       <details className="today-fold season-add">
         <summary><span className="today-fold-title">Ajouter une course</span></summary>

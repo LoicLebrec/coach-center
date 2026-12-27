@@ -349,6 +349,17 @@ const FAMILIES = [
         { title: 'Sprint Pmax 12×10s', blocks: [wu(20), ...reps(12, 0.17, 'Z7', 4, 'Sprint', 'Z2'), cd(10)] },
     ]),
 
+    // ── A few long sprints inside an easy ride, when training is reduced (Almquist 2020) ──
+    ...family({
+        family: 'lit-sprints', familyLabel: 'Endurance avec sprints longs', trainingType: 'sprint', phases: ['transition', 'base'],
+        objective: 'Garder ta puissance pendant la coupure', notes: 'Tout est facile, sauf les sprints de 30 s à fond. 4 minutes très faciles entre chaque.',
+        ref: 'Almquist et al., Front Physiol 2020 — sprints in low-intensity sessions',
+    }, [
+        { title: 'Sprints longs 3×30s', blocks: [wu(20), ...reps(3, 0.5, 'Z7', 4, 'Sprint'), z2(20), cd(10)] },
+        { title: 'Sprints longs 6×30s', blocks: [wu(20), ...reps(3, 0.5, 'Z7', 4, 'Sprint'), z2(10), ...reps(3, 0.5, 'Z7', 4, 'Sprint'), z2(10), cd(10)] },
+        { title: 'Sprints longs 9×30s', blocks: [wu(20), ...reps(3, 0.5, 'Z7', 4, 'Sprint'), z2(10), ...reps(3, 0.5, 'Z7', 4, 'Sprint'), z2(10), ...reps(3, 0.5, 'Z7', 4, 'Sprint'), z2(10), cd(10)] },
+    ]),
+
     // ── Standing starts (torque) ──
     ...family({
         family: 'standing-starts', familyLabel: 'Départs arrêtés (couple)', trainingType: 'sprint', phases: ['base', 'build'],

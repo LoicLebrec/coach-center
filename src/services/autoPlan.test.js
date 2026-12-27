@@ -28,7 +28,8 @@ test('load rises gently from what is really done', () => {
 });
 test('hard days are never next to each other nor to a race', () => {
   [[], [race('2027-01-10', 'R1'), race('2027-01-17', 'R2'), race('2027-01-31', 'R3', { priority: 'A' })]].forEach(events => {
-    const days = plan({ events }).weeks.flatMap(w => w.days);
+    // The concentrated block is the one exception, on purpose.
+    const days = plan({ events, shock: false }).weeks.flatMap(w => w.days);
     days.forEach((d, i) => { if (HARD.includes(d.type) && days[i + 1]) expect(HARD).not.toContain(days[i + 1].type); });
   });
 });

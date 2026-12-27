@@ -3491,3 +3491,9 @@ details.today-plan-edit[open] > summary { margin-bottom: 8px; }
 .race-form :focus-visible { outline: 2.5px solid var(--sun); outline-offset: 1px; }
 .race-form-course { background: var(--bg-3); border-radius: 12px; padding: 10px 12px; margin: 0; line-height: 1.45; } .race-form-bad { color: var(--accent-red); margin: 0; }
 .today-reason { margin: 6px 0 0; font-size: 15px; line-height: 1.45; color: var(--text-1); }
+
+.season li.is-shock em { background: var(--accent-orange); }
+.season-link { background: none; border: 0; padding: 6px 0; font: inherit; font-weight: 600; color: var(--text-0); text-decoration: underline; cursor: pointer; }
+.learned ul { list-style: none; margin: 0; padding: 0; }
+.learned li { padding: 11px 0; border-top: 1px solid var(--border); font-size: 15px; line-height: 1.5; color: var(--text-1); }
+.learned li:first-child { border-top: 0; } .learned li b { display: block; color: var(--text-0); } .learned li b::first-letter { text-transform: uppercase; } .learned a { color: inherit; }
