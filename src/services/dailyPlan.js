@@ -15,7 +15,6 @@ import { analyzeTraining, decideSession, dataWeaknesses, estimateTss, suggestCyc
 import { num } from './number';
 import { autoPlan } from './autoPlan';
 import { powerNow } from './personal';
-import { learnFrom } from './learn';
 import { readSleep } from './sleep';
 import { ZONE_PCT, personalTargets, recentEftp } from './targets';
 import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
@@ -368,9 +367,8 @@ export const isAuto = (season) => (season?.mode || 'auto') !== 'manual';
 
 /** The season the app works out by itself (services/autoPlan), from what computeDay receives. */
 export function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, responder = null, season = {}, today, weeks = 4 }) {
-  const learned = learnFrom({ events: events.filter(e => e._auto).map(withClaudeBlocks), activities, today });
   const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
-  return autoPlan({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: powerNow(both), responder, learned, shock: season?.shock !== false, today, weeks });
+  return autoPlan({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: powerNow(both), responder, shock: season?.shock === true, today, weeks });
 }
 
 /** Strength work goes around the rides of an automatic week. */

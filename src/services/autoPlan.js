@@ -8,7 +8,6 @@
  */
 import { isHardActivity, estimateTss } from './coachEngine';
 import { num } from './number';
-import { trialArm, TRIAL } from './learn';
 import { weakPoint } from './personal';
 
 const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -121,10 +120,11 @@ function phaseFor(start, { cxEnd, roadStart }) {
 }
 
 /** Two focuses for the week: what the athlete lacks (or the course asks), and what the discipline asks. */
-function focuses(ph, i, weak, course) {
+function focuses(ph, i, weak, course, roadSoon) {
   const first = course?.demand || weak;
   if (ph.season === 'break') return ['lit'];
-  if (ph.season === 'cx') return [first || 'vo2', ['starts', 'anaerobic', 'race_sim'][i % 3]].map((f, k, l) => (k && f === l[0] ? 'starts' : f));
+  // Road season close behind: one week in two, the second session already prepares it.
+  if (ph.season === 'cx') return [first || 'vo2', (roadSoon ? ['starts', 'threshold', 'anaerobic', 'threshold'] : ['starts', 'anaerobic', 'race_sim'])[i % (roadSoon ? 4 : 3)]].map((f, k, l) => (k && f === l[0] ? 'starts' : f));
   if (ph.phase === 'base') return [i % 2 ? 'sweetspot' : 'tempo', first === 'vo2' || first === 'anaerobic' ? first : 'sprint'];
   // Every other week the second session comes tired, at the end of the long ride.
   if (ph.phase === 'build') return [i % 2 ? 'threshold' : first && first !== 'threshold' ? first : 'vo2', i % 2 ? 'durability' : 'threshold'];
@@ -150,7 +150,7 @@ function placeKeys(days, count, blocked) {
  * events: merged calendar (races and sessions planned by someone). availability: { day: { off } | { minutes } }.
  * power: powerNow() rows [{ secs, pct, now, best }]. Returns { weeks: [{ start, state, days, load, … }], habits, assumptions }.
  */
-export function autoPlan({ activities = [], wellness = [], events = [], availability = {}, power = [], responder = null, learned = {}, shock = true, today, weeks: count = 4 }) {
+export function autoPlan({ activities = [], wellness = [], events = [], availability = {}, power = [], responder = null, shock = false, today, weeks: count = 4 }) {
   const isRaceEv = (e) => { const k = String(e?.kind || e?.category || '').toLowerCase(); return k === 'race' || k.startsWith('race_'); };
   const allRaces = events.filter(isRaceEv).sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   const races = allRaces.filter(r => dayOf(r) >= today); const past = allRaces.filter(r => dayOf(r) < today && dayOf(r) >= add(today, -90));
@@ -179,6 +179,13 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
   let prev = Math.max(habits.recent, hold * 0.7); let phaseWeeks = 0; let lastSeason = null; let sinceLight = -1; let mesos = 0; const ceiling = Math.max(habits.best * 1.05, hold);
   const lastHard = [...new Set(activities.filter(a => dayOf(a) < today && isHardActivity(a)).map(dayOf))].sort().pop() || null;
 
+  // The long ride may grow towards what was really ridden these last four months, a quarter of an hour at a time.
+  const longest = clamp(r15(Math.max(0, ...activities.filter(a => dayOf(a) >= add(today, -120) && /ride/i.test(a.type || '')).map(a => (num(a.moving_time) || 0) / 60)) * 0.9), 90, 210);
+  // Read again each week from the two longest rides of the last four weeks; one big day out does not set the bar.
+  const [l1 = 0, l2 = 0] = activities.filter(a => dayOf(a) >= add(today, -28) && dayOf(a) < today && /ride/i.test(a.type || '')).map(a => (num(a.moving_time) || 0) / 60).sort((a, b) => b - a);
+  const usualLong = r15(Math.min((l1 + l2) / 2, l2 + 30));
+  let grown = 0;
+
   const out = [];
   for (let i = 0; i < count; i++) {
     const start = add(m0, 7 * i); const end = add(start, 6);
@@ -191,6 +198,9 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
     const wkRaces = races.filter(r => dayOf(r) >= start && dayOf(r) <= end);
     const main = wkRaces.some(r => priorityOf(r) === 'A');
     const rest = !main && ph.season !== 'break' && streak >= 3;
+    const roadSoon = ph.season === 'cx' && roadStart && diff(start, roadStart) <= 70;
+    // A full stop costs fitness when the road season starts within weeks: an easy week does the job.
+    const bridge = ph.season === 'break' && roadStart && diff(cxEnd, roadStart) <= 49;
     const raceIn = (d) => races.some(r => dayOf(r) >= start && dayOf(r) <= add(start, d));
     // One concentrated block, only in construction, on a solid base, far from any race.
     const block = shock && ph.phase === 'build' && phaseWeek === 1 && ctl >= 45 && habits.weeks >= 5 && !raceIn(20) && !wkRaces.length;
@@ -198,13 +208,13 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
     const kind = ph.season === 'break' ? 'break' : main ? 'race' : block ? 'shock' : rest || recovering ? 'light' : 'load';
     // +6 % a week from what is really done, never above what was shown to be absorbed.
     const grow = Math.min(Math.max(prev, hold * 0.95) * (1.06 + 0.02 * resp.volume), prev * 1.1, ceiling);
-    let load = kind === 'break' ? prev * 0.45 : kind === 'race' ? prev * 0.75 : kind === 'light' ? prev * 0.65 : kind === 'shock' ? prev * 0.6 : grow;
+    let load = kind === 'break' ? prev * (bridge ? 0.6 : 0.45) : kind === 'race' ? prev * 0.75 : kind === 'light' ? prev * 0.65 : kind === 'shock' ? prev * 0.6 : grow;
     // Only a week that holds or raises fitness counts towards an easy one.
     if (kind === 'load') { prev = grow; if (grow >= hold * 0.98) streak++; sinceLight++; } else { streak = 0; if (!['break', 'shock'].includes(kind) && sinceLight > 0) mesos++; sinceLight = kind === 'break' ? 0 : -1; }
 
     const next = races.find(r => dayOf(r) >= start && dayOf(r) <= add(start, 35));
     const course = races.find(r => dayOf(r) >= start && dayOf(r) <= add(start, 35) && r.raceProfile?.demand);
-    const focus = kind === 'shock' ? ['vo2'] : focuses(ph, phaseWeek, weak, course?.raceProfile);
+    const focus = kind === 'shock' ? ['vo2'] : focuses(ph, phaseWeek, weak, course?.raceProfile, roadSoon);
 
     const days = Array.from({ length: 7 }, (_, k) => {
       const date = add(start, k); const h = habits.days[k]; const a = availability[date]; const race = wkRaces.find(r => dayOf(r) === date);
@@ -238,7 +248,16 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
       // 4 sessions in 6 days (the studies use 5), a day off in the middle.
       const at4 = [1, 2, 4, 5].map(k => days[k]).filter(d => d.cap >= 45 && (d.past || (d.open && !d.fixed)));
       keys = at4.length >= 3 ? at4.filter(d => !d.past) : placeKeys(days, 2, blocked);
-    } else keys = placeKeys(days, Math.max(0, Math.min(want - already, left <= 3 ? 1 : 2)), blocked);
+    } else {
+      const n = Math.max(0, Math.min(want - already, left <= 3 ? 1 : 2));
+      keys = placeKeys(days, n, blocked);
+      // The day with the most time belongs to the long ride, unless the hard sessions fit nowhere else.
+      const roomy = kind === 'load' && !focus.includes('durability') && [...days].filter(d => d.open && !d.fixed && d.long >= (roadSoon || ph.phase === 'build' ? 90 : 120)).sort((a, b) => b.long - a.long)[0];
+      if (roomy && keys.includes(roomy)) {
+        const other = placeKeys(days.filter(d => d !== roomy), n, blocked);
+        if (other.length === keys.length) keys = other;
+      }
+    }
     const order = keys.map((_, k) => focus[(already + k) % Math.max(1, focus.length)] || 'vo2');
     // Efforts on tired legs need the day with the most time.
     if (order.length === 2 && order[1] === 'durability' && keys[0].long > keys[1].long) order.reverse();
@@ -249,7 +268,7 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
       d.type = TYPE_OF[f] || f; d.family = fam[Math.floor(phaseWeek / 3) % Math.max(1, fam.length)] || null; d.focus = f;
       d.level = clamp(level0 + mesos + (kind === 'load' ? Math.min(2, Math.max(0, sinceLight)) : -1), 1, 5);
       if (kind === 'shock') { d.family = 'ronnestad'; d.level = 1; d.kept = true; }
-      else if (f === 'vo2') { d.family = trialArm(start, learned.trial); d.trial = learned.trial?.winner || 'open'; }
+      else if (f === 'vo2') d.family = ph.season === 'cx' ? 'ronnestad' : phaseWeek % 2 ? 'vo2-faststart' : 'ronnestad';
       const most = f === 'durability' ? Math.min(d.long, 180) : 90;
       d.minutes = clamp(f === 'durability' ? most : Math.min(d.cap, most), 45, most); if (kind === 'shock') d.minutes = Math.min(d.minutes, 60);
       d.tss = Math.round((d.minutes / 60) * (f === 'durability' ? 50 : 58));
@@ -258,10 +277,9 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
         : f === 'durability' ? 'Des efforts quand tu es déjà fatigué, comme en fin de course.'
         : f === course?.raceProfile?.demand ? `Le parcours de ${course.name || course.title} demande des ${FOCUS_TEXT[f]}.`
         : f === weak ? `Tes ${weakest.secs >= 60 ? `${weakest.secs / 60} min` : `${weakest.secs} s`} sont ton point faible : ${weakest.now} W ces 6 dernières semaines, contre ${weakest.best} W sur un an.`
-          : ph.season === 'cx' ? 'Le cyclo-cross se joue sur les départs et les relances.' : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
+          : ph.season === 'cx' ? (f === 'threshold' ? 'La route arrive : des efforts longs, un peu chaque quinzaine, sans gêner tes courses.' : f === 'vo2' ? 'Des efforts courts qui s’enchaînent, comme les relances en cyclo-cross.' : 'Le cyclo-cross se joue sur les départs et les relances.') : ph.phase === 'base' ? 'Du rythme pour construire le fond, sans te vider.' : 'Séance clé de la semaine.';
     });
 
-    keys.filter(d => d.trial).forEach(d => { const m = d.family === TRIAL.a.family ? 'a' : 'b'; d.reason += d.trial === 'open' ? ` L’app compare deux méthodes sur toi. Tirée au sort cette semaine : ${TRIAL[m].label}.` : d.trial === m ? ` ${TRIAL[m].label} : c’est la méthode qui marche le mieux sur toi jusqu’ici.` : ` ${TRIAL[m].label} : un rappel, pour vérifier que l’autre méthode reste la meilleure pour toi.`; });
 
     // Day before a race: wake the legs up. Day after: recover.
     const set = (d, type, minutes, reason) => { if (d && d.open && !d.fixed && d.type === 'rest') Object.assign(d, { type, minutes: Math.min(minutes, d.cap), tss: Math.round((Math.min(minutes, d.cap) / 60) * 38), reason, kept: true }); };
@@ -271,15 +289,17 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
 
     // Rest where the athlete rides least, the rest of the load as endurance.
     const pool = days.filter(d => d.open && !d.fixed && d.type === 'rest' && !d.kept);
-    const busy = days.filter(d => d.type !== 'rest').length; const room = clamp((kind === 'break' ? 3 : kind === 'shock' ? 5 : habits.perWeek) - busy, 0, pool.length);
+    const busy = days.filter(d => d.type !== 'rest').length; const room = clamp((kind === 'break' ? (bridge ? 5 : 3) : kind === 'shock' ? 5 : habits.perWeek) - busy, 0, pool.length);
     const ride = [...pool].sort((a, b) => (b.share + Math.min(b.cap, 180) / 180) - (a.share + Math.min(a.cap, 180) / 180) || a.date.localeCompare(b.date)).slice(0, room);
     let todo = Math.max(0, load - sum(days.map(d => d.tss || 0))) / EASY_RATE * 60;
     // One long ride on the day that allows it, away from the eve of a hard day when possible.
     const eve = (d) => HARD.includes(days.find(x => x.date === add(d.date, 1))?.type);
-    const long = kind === 'load' && todo >= 210 ? [...ride].sort((a, b) => (b.long - (eve(b) ? 45 : 0)) - (a.long - (eve(a) ? 45 : 0)))[0] : null;
-    if (long && long.long >= 105) {
-      const m = Math.min(long.long, Math.max(105, r15(todo * 0.45)));
-      Object.assign(long, { type: 'endurance', minutes: m, tss: Math.round((m / 60) * EASY_RATE), reason: 'La sortie longue de ta semaine, le jour où tu as le plus de temps.' }); todo -= m;
+    const long = kind === 'load' && todo >= (roadSoon || ph.phase === 'build' ? 165 : 210) ? [...ride].sort((a, b) => (b.long - (eve(b) ? 45 : 0)) - (a.long - (eve(a) ? 45 : 0)))[0] : null;
+    if (long && long.long >= (roadSoon || ph.phase === 'build' ? 90 : 105)) {
+      if (roadSoon || ph.phase === 'build') grown += 15;
+      const top = long.capped ? long.long : Math.max(Math.min(long.long, 120), Math.min(longest, usualLong + grown));
+      const m = Math.min(top, Math.max(105, r15(todo * (roadSoon ? 0.5 : 0.45))));
+      Object.assign(long, { type: 'endurance', minutes: m, tss: Math.round((m / 60) * EASY_RATE), reason: roadSoon ? 'La sortie longue, le jour où tu as le plus de temps : elle prépare déjà la route.' : 'La sortie longue de ta semaine, le jour où tu as le plus de temps.' }); todo -= m;
     }
     ride.filter(d => d.type === 'rest').sort((a, b) => b.cap - a.cap).forEach((d, k, l) => {
       const share = d.cap / Math.max(1, sum(l.slice(k).map(x => x.cap))); const min = Math.min(d.cap, r15(todo * share));
@@ -293,11 +313,11 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
 
     const total = Math.round(sum(days.map(d => d.tss || 0)));
     const f = [...new Set(days.map(d => d.focus).filter(Boolean))].map(x => FOCUS_TEXT[x]);
-    const why = kind === 'shock' ? 'Bloc concentré : 4 séances courtes et intenses en 6 jours, le reste très facile. Retire-le si tu es fatigué.' : recovering ? 'Semaine légère pour encaisser le bloc concentré.' : kind === 'break' ? 'Tu coupes après la saison pour repartir frais.'
+    const why = kind === 'shock' ? 'Bloc concentré : 4 séances courtes et intenses en 6 jours, le reste très facile. Retire-le si tu es fatigué.' : recovering ? 'Semaine légère pour encaisser le bloc concentré.' : bridge ? 'Une semaine de relâche plutôt qu’une vraie coupure : la route est trop proche pour s’arrêter.' : kind === 'break' ? 'Tu coupes après la saison pour repartir frais.'
       : kind === 'race' ? 'Semaine allégée avant ton objectif. Si tu peux, dors une heure de plus les trois nuits d’avant.' : kind === 'light' ? 'Semaine légère après 3 semaines chargées.'
         : `Tu fais ${habits.recent} de charge par semaine en ce moment${load > habits.recent * 1.02 ? ', on monte doucement' : ', on reste à ton niveau'}.`;
     out.push({
-      start, kind, label: ph.label, load: Math.round(load), planned: total, focus: f, why,
+      start, kind: bridge ? 'light' : kind, label: ph.label, load: Math.round(load), planned: total, focus: f, why,
       races: wkRaces.map(r => ({ name: r.name || r.title, date: dayOf(r), priority: priorityOf(r) })),
       minutes: sum(days.map(d => d.minutes || 0)), days,
       state: {
@@ -308,5 +328,5 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
     });
     phaseWeeks++;
   }
-  return { weeks: out, habits, assumptions, weakest, responder: resp, trial: learned.trial || null, hold: Math.round(hold) };
+  return { weeks: out, habits, assumptions, weakest, responder: resp, hold: Math.round(hold) };
 }

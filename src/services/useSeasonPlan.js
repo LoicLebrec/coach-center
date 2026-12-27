@@ -25,5 +25,5 @@ export function useSeasonPlan({ activities, wellness, events, plannedEvents, rec
     if (!season) return undefined;
     return isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, responder: traits, season, today, weeks }) : null;
   }, [season, activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, traits, today, weeks]);
-  return { plan, responder, shock: season?.shock !== false, setShock };
+  return { plan, responder, shock: season?.shock === true, setShock };
 }

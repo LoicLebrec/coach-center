@@ -36,7 +36,7 @@ test('hard days are never next to each other nor to a race', () => {
 test('races shape the season: openers, easy week before the goal, break, then road', () => {
   const p = plan({ events: [race('2027-01-31', 'But', { priority: 'A' })] }); const wk = p.weeks.find(w => w.races.length);
   expect(wk.kind).toBe('race'); expect(wk.days[5].type).toBe('openers'); expect(wk.load).toBeLessThan(p.weeks[p.weeks.indexOf(wk) - 1].load);
-  expect(p.weeks[p.weeks.indexOf(wk) + 1].kind).toBe('break'); expect(p.weeks[p.weeks.indexOf(wk) + 2].label).toBe('Construction');
+  expect(p.weeks[p.weeks.indexOf(wk) + 1]).toMatchObject({ kind: 'light', label: 'Coupure' }); expect(p.weeks[p.weeks.indexOf(wk) + 2].label).toBe('Construction');
 });
 test('it says what it assumes when no race is known', () => {
   const past = [race('2026-12-13', 'cx Pringy')];

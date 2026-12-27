@@ -31,7 +31,7 @@ export default function SeasonCard({ season, athlete, onAddRace }) {
           </li>
         ))}
       </ol>
-      {!shock && <p className="mytrain-note"><button type="button" className="season-link" onClick={() => setShock(true)}>Remettre le bloc concentré</button></p>}
+      {!shock && plan.weeks.some(w => w.label === 'Construction') && <p className="mytrain-note"><button type="button" className="season-link" onClick={() => setShock(true)}>Ajouter un bloc concentré (4 séances intenses en 6 jours)</button></p>}
       <p className="mytrain-note">À droite : la charge, puis les heures à vélo hors course. Le plan se recalcule après chaque sortie.</p>
       <details className="today-fold season-add">
         <summary><span className="today-fold-title">Ajouter une course</span></summary>
