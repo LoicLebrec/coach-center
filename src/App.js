@@ -19,7 +19,7 @@ import WeeklyLoad from './components/WeeklyLoad';
 import CoachChat from './components/CoachChat';
 import AthleteProfile from './components/AthleteProfile';
 import Calendar from './components/Calendar';
-import { restoreEvents } from './services/dailyPlan';
+import { loadTraining, within } from './services/loadTraining';
 import MyCalendar from './components/MyCalendar';
 import MyTraining from './components/MyTraining';
 import WorkoutBuilder from './components/WorkoutBuilder';
@@ -253,6 +253,10 @@ export default function App() {
         if (intCreds?.athleteId && intCreds?.apiKey) {
           intervalsService.configure(intCreds.athleteId, intCreds.apiKey);
           setConnections(c => ({ ...c, intervals: true }));
+        } else if (backendService.isAuthenticated()) {
+          // No key on this device: the one kept on the server for the widget is enough.
+          const server = await backendService.getServerRefresh().catch(() => null);
+          if (server?.enabled) setConnections(c => ({ ...c, intervals: true }));
         }
 
         const wahooCreds = await persistence.getCredentials('wahoo');
@@ -456,113 +460,77 @@ export default function App() {
   }, []);
 
   // Fetch data from Intervals.icu and/or Strava — whichever is connected
+  const loadedRef = React.useRef(false);
+  const [dataReady, setDataReady] = useState(false); // nothing is prescribed before real data is in
   const fetchData = useCallback(async (options = {}) => {
-    const hasIcu = intervalsService.isConfigured();
     const hasStrava = stravaService.isConfigured();
-    if (!hasIcu && !hasStrava) return;
-
     const mode = options.mode || 'incremental';
     const syncDays = mode === 'repair' ? REPAIR_SYNC_DAYS : INCREMENTAL_SYNC_DAYS;
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().split('T')[0];
+    const oldest = day(-syncDays); const newest = day(0);
 
     setLoading(true);
-    setError(null);
+    let icu = null; let icuError = null;
 
-    try {
-      const now = new Date();
-      const oldestDate = new Date(now);
-      oldestDate.setDate(oldestDate.getDate() - syncDays);
-      const oldest = oldestDate.toISOString().split('T')[0];
-      const newest = now.toISOString().split('T')[0];
-
-      let icuWellness = [], icuActivities = [], icuAthlete = null, icuEvents = [], icuPowerCurve = null;
-      let stravaActivities = [], stravaAthlete = null;
-
-      // Fetch from Intervals.icu if configured
-      if (hasIcu) {
-        const [wellnessData, activitiesData, athleteData, eventsData, powerCurveData, recentCurveData, coachEventsData] = await Promise.allSettled([
-          intervalsService.getWellness(oldest, newest),
-          intervalsService.getActivities(oldest, newest),
-          intervalsService.getAthlete(),
-          intervalsService.getEvents(oldest, new Date(now.getTime() + 200 * 86400000).toISOString().split('T')[0]),
-          intervalsService.getPowerCurve('Ride'),
-          intervalsService.getPowerCurves(['42d']),
-          backendService.isAuthenticated() ? backendService.getCoachEvents() : [],
-        ]);
-        if (recentCurveData.status === 'fulfilled') setRecentCurve(recentCurveData.value || null);
-        icuWellness = wellnessData.status === 'fulfilled' ? (wellnessData.value || []) : [];
-        icuActivities = activitiesData.status === 'fulfilled' ? (activitiesData.value || []) : [];
-        // Intervals.icu lists Strava-synced rides as empty stubs ("not available via the API"):
-        // no type, no load. Kept, they show as blank activities and 404 on enrichment.
-        setHiddenRides(icuActivities.filter(a => a.source === 'STRAVA' && !a.type && a.start_date_local));
-        icuActivities = icuActivities.filter(a => !(a.source === 'STRAVA' && !a.type));
-        icuAthlete = athleteData.status === 'fulfilled' ? normalizeAthleteProfile(athleteData.value || null) : null;
-        icuEvents = restoreEvents(eventsData.status === 'fulfilled' ? (eventsData.value || []) : [], coachEventsData.status === 'fulfilled' ? coachEventsData.value : []);
-        icuPowerCurve = powerCurveData.status === 'fulfilled' ? (powerCurveData.value || null) : null;
-      }
-
-      // Fetch from Strava if configured
-      if (hasStrava) {
-        const [stravaActData, stravaAthleteData] = await Promise.allSettled([
-          stravaService.getActivitiesDateRange(oldest, newest),
-          stravaService.getAthlete(),
-        ]);
-        stravaActivities = stravaActData.status === 'fulfilled' ? (stravaActData.value || []) : [];
-        stravaAthlete = stravaAthleteData.status === 'fulfilled'
-          ? normalizeAthleteProfile(stravaAthleteData.value || null) : null;
-      }
+    const show = async (stravaActivities = [], stravaAthlete = null) => {
+      // Intervals.icu lists Strava-synced rides as empty stubs ("not available via the API"):
+      // no type, no load. Kept, they show as blank activities and 404 on enrichment.
+      const isStub = (a) => a.source === 'STRAVA' && !a.type;
+      const icuActivities = icu?.activities || [];
+      setHiddenRides(icuActivities.filter(a => isStub(a) && a.start_date_local));
 
       // Merge and normalize — ICU activities take precedence over Strava duplicates
-      const allRaw = [...icuActivities, ...stravaActivities];
-      const normalized = normalizeActivities(allRaw);
-      let dedupedActivities = deduplicateActivities(normalized);
-
-      // Determine FTP for TSS estimation (ICU wins over Strava)
-      const resolvedAthlete = icuAthlete || stravaAthlete;
+      let acts = deduplicateActivities(normalizeActivities([...icuActivities.filter(a => !isStub(a)), ...stravaActivities]));
+      const resolvedAthlete = (icu?.athlete ? normalizeAthleteProfile(icu.athlete) : null) || stravaAthlete;
       const ftp = resolvedAthlete?.icu_ftp || resolvedAthlete?.ftp || null;
-
       // Estimate TSS for activities that have none (common with Strava-only)
-      dedupedActivities = dedupedActivities.map(a => {
+      acts = acts.map(a => {
         if (a.icu_training_load != null) return a;
         const estimated = estimateActivityTSS(a, ftp);
         return estimated != null ? { ...a, icu_training_load: estimated, _tssEstimated: true } : a;
       });
-
-
       // Wellness: use ICU if available, else compute synthetic from activity TSS
       // Intervals.icu names them ctl/atl; the views read icu_ctl/icu_atl.
-      const finalWellness = icuWellness.length > 0
-        ? icuWellness.map(w => ({ ...w, icu_ctl: w.icu_ctl ?? w.ctl ?? null, icu_atl: w.icu_atl ?? w.atl ?? null }))
-        : computeSyntheticWellness(dedupedActivities);
+      const finalWellness = icu?.wellness?.length
+        ? icu.wellness.map(w => ({ ...w, icu_ctl: w.icu_ctl ?? w.ctl ?? null, icu_atl: w.icu_atl ?? w.atl ?? null }))
+        : computeSyntheticWellness(acts);
 
       setWellness(finalWellness);
-      setActivities(dedupedActivities);
+      setActivities(acts);
       setAthlete(resolvedAthlete);
-      setEvents(icuEvents);
-      setPowerCurve(icuPowerCurve);
+      setEvents(icu?.events || []);
+      if (icu?.powerCurve) setPowerCurve(icu.powerCurve);
+      if (icu?.recentCurve) setRecentCurve(icu.recentCurve);
+      loadedRef.current = true;
+      setDataReady(true);
+      setError(null);
+      return { acts, finalWellness };
+    };
 
-      // Build training journal for LLM memory
-      await buildJournal(finalWellness, dedupedActivities);
+    try {
+      try { icu = await loadTraining({ oldest, newest, until: day(200) }); } catch (err) { icuError = err; }
+      let shown = icu ? await show() : null;
 
-      // Cache for offline use
-      if (finalWellness.length) await persistence.cacheData('wellness', finalWellness, 30);
-      if (dedupedActivities.length) await persistence.cacheData('activities', dedupedActivities, 30);
-      if (icuPowerCurve) await persistence.cacheData('powerCurve', icuPowerCurve, 1440);
+      // Strava only adds to it, and never holds the screen back.
+      if (hasStrava) {
+        const [acts, ath] = await Promise.allSettled([
+          within(stravaService.getActivitiesDateRange(oldest, newest), 20000, 'Strava'),
+          within(stravaService.getAthlete(), 20000, 'Strava'),
+        ]);
+        const list = acts.status === 'fulfilled' ? acts.value || [] : [];
+        if (list.length) shown = await show(list, ath.status === 'fulfilled' ? normalizeAthleteProfile(ath.value || null) : null);
+      }
+      if (!shown) throw icuError || new Error('Aucune donnée reçue');
+
+      await buildJournal(shown.finalWellness, shown.acts);
       await persistence.savePref('last-sync-meta', {
-        mode,
-        syncDays,
-        syncedAt: new Date().toISOString(),
-        activityCount: dedupedActivities.length,
-        sources: [hasIcu && 'intervals', hasStrava && 'strava'].filter(Boolean),
+        mode, syncDays, syncedAt: new Date().toISOString(), activityCount: shown.acts.length,
+        sources: [icu && 'intervals', hasStrava && 'strava'].filter(Boolean),
       });
-
     } catch (err) {
-      setError(err.message);
-      const cachedWellness = await persistence.getCachedData('wellness');
-      const cachedActivities = await persistence.getCachedData('activities');
-      const cachedPowerCurve = await persistence.getCachedData('powerCurve');
-      if (cachedWellness) setWellness(cachedWellness);
-      if (cachedActivities) setActivities(cachedActivities);
-      if (cachedPowerCurve) setPowerCurve(cachedPowerCurve);
+      // Data already on screen stays; a first load that fails says so instead of guessing.
+      if (!loadedRef.current) setError(err.message);
+      console.warn('[sync]', err.message);
     } finally {
       setLoading(false);
     }
@@ -913,7 +881,21 @@ export default function App() {
     }
   };
 
+  const NEEDS_DATA = [VIEWS.TODAY, VIEWS.CALENDAR, VIEWS.TRAINING];
   const renderView = () => {
+    if (NEEDS_DATA.includes(view) && (connections.intervals || connections.strava) && !dataReady) {
+      return error && !loading ? (
+        <div className="card data-wait" role="alert">
+          <h1>Tes données n’arrivent pas</h1>
+          <p>Aucune séance n’est proposée sans elles, pour ne pas te donner n’importe quoi.</p>
+          <p className="data-wait-why">{error}</p>
+          <button type="button" className="btn btn-primary" onClick={() => fetchData()}>Réessayer</button>
+          <button type="button" className="btn" onClick={() => setView(VIEWS.SETTINGS)}>Réglages</button>
+        </div>
+      ) : (
+        <div className="card data-wait" role="status"><div className="loading-spinner" /><p>Je lis tes sorties et ton calendrier…</p></div>
+      );
+    }
     if (!connections.intervals && !connections.strava && view !== VIEWS.SETTINGS) {
       return (
         <div className="welcome">
@@ -1215,7 +1197,7 @@ export default function App() {
       )}
 
       <main className={`main-content${view === VIEWS.COACH ? ' coach-active' : ''}${view === VIEWS.GPX_BUILDER ? ' gpx-active' : ''}`}>
-        {error && view !== VIEWS.COACH && <div className="error-banner"><span className="error-tag">[ERR]</span> {error}</div>}
+        {error && dataReady && view !== VIEWS.COACH && <div className="error-banner"><span className="error-tag">[ERR]</span> {error}</div>}
         {DETAIL_VIEWS.includes(view) && !rideId && (
           <button type="button" className="btn back-btn" onClick={() => go(VIEWS.TRAINING)}>‹ Analyse</button>
         )}

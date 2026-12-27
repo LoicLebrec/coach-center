@@ -22,20 +22,26 @@ function pgSql(sql) {
   return sql.replace(/\?/g, () => `$${++i}`);
 }
 
+// A new version can be asked something before its new tables exist.
+let ready = Promise.resolve();
+
 const run = async (sql, params = []) => {
   if (!pool) return { changes: 0 };
+  await ready;
   const result = await pool.query(pgSql(sql), params);
   return { changes: result.rowCount };
 };
 
 const get = async (sql, params = []) => {
   if (!pool) return null;
+  await ready;
   const result = await pool.query(pgSql(sql), params);
   return result.rows[0] || null;
 };
 
 const all = async (sql, params = []) => {
   if (!pool) return [];
+  await ready;
   const result = await pool.query(pgSql(sql), params);
   return result.rows;
 };
@@ -218,6 +224,6 @@ const initDb = async () => {
   }
 };
 
-initDb();
+ready = initDb();
 
 module.exports = { pool, run, get, all };

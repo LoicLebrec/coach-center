@@ -3466,3 +3466,9 @@ details.today-plan-edit[open] > summary { margin-bottom: 8px; }
 .today-weektime label > span { flex: 1; }
 .today-weektime label select { flex: none; width: 150px; }
 .today-watch + .today-actions { margin-top: 12px; }
+
+.data-wait { max-width: 520px; margin: 40px auto; padding: 24px; text-align: center; font-size: 15px; line-height: 1.5; color: var(--text-1); }
+.data-wait h1 { font: 800 22px var(--font-display); color: var(--text-0); margin: 0 0 8px; }
+.data-wait .loading-spinner { margin: 0 auto 12px; }
+.data-wait-why { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; margin: 8px 0 14px; }
+.data-wait .btn { margin: 0 4px; }

@@ -128,4 +128,23 @@ async function refreshAllUsers() {
   return results;
 }
 
-module.exports = { icuCall, refreshUser, refreshAllUsers, dayInZone };
+/** Everything the app shows, read with the key kept on the server. null when there is no key. */
+async function readForApp(userId, { oldest, newest, until }) {
+  const creds = await get('SELECT athlete_id, enc_api_key FROM widget_intervals WHERE user_id = ?', [userId]);
+  if (!creds) return null;
+  const call = icuCall(creds.athlete_id, decrypt(creds.enc_api_key));
+  const soft = (p) => p.catch(() => null);
+  const [wellness, activities, athlete, events, powerCurve, recentCurve, coachEventRows] = await Promise.all([
+    call('get', '/wellness', { oldest, newest }),
+    call('get', '/activities', { oldest, newest }),
+    soft(call('get', '')),
+    // Rows and calendar go together: without them a shortened session would pass for the plan.
+    call('get', '/events', { oldest, newest: until }),
+    soft(call('get', '/power-curves', { type: 'Ride', start: '2010-01-01', end: newest })),
+    soft(call('get', '/power-curves', { type: 'Ride', curves: '42d' })),
+    coachEvents(userId),
+  ]);
+  return { wellness, activities, athlete, events, powerCurve, recentCurve, coachEvents: coachEventRows };
+}
+
+module.exports = { readForApp, icuCall, refreshUser, refreshAllUsers, dayInZone };
