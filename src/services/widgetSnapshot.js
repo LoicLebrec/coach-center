@@ -25,8 +25,11 @@ export async function pushWidgetSnapshot(snapshot, context = null) {
   }
 }
 
-export function widgetFeedUrl(token) {
+function apiBase() {
   const base = process.env.REACT_APP_API_URL || 'http://localhost:3001/api';
   const abs = /^https?:/.test(base) ? base : `${window.location.origin}${base.startsWith('/') ? '' : '/'}${base}`;
-  return `${abs.replace(/\/$/, '')}/widget/feed/${token}`;
+  return abs.replace(/\/$/, '');
 }
+
+export const widgetFeedUrl = (token) => `${apiBase()}/widget/feed/${token}`;
+export const claudeConnectorUrl = () => `${apiBase()}/mcp`;

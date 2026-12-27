@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { backendService } from '../services/backend-api';
 import persistence from '../services/persistence';
-import { widgetFeedUrl } from '../services/widgetSnapshot';
+import { widgetFeedUrl, claudeConnectorUrl } from '../services/widgetSnapshot';
 import { buildScriptableWidget } from '../data/scriptableWidget';
 
 const box = {
@@ -24,11 +24,14 @@ export default function WidgetSettings() {
   const [status, setStatus] = useState(null);
   const [server, setServer] = useState(null);
   const [serverBusy, setServerBusy] = useState(false);
+  const [claude, setClaude] = useState(null);
+  const [claudeKey, setClaudeKey] = useState(null);
 
   useEffect(() => {
     if (!signedIn) return;
     backendService.getWidgetToken().then(setInfo).catch(err => setStatus(`Erreur : ${err.message}`));
     backendService.getServerRefresh().then(setServer).catch(() => setServer({ enabled: false }));
+    backendService.getClaudeKey().then(setClaude).catch(() => setClaude({ enabled: false }));
   }, [signedIn]);
 
   const toggleServer = async () => {
@@ -57,6 +60,26 @@ export default function WidgetSettings() {
   const gnomeCmd = feed ? `bash widgets/gnome-shell/install.sh '${feed}' '${window.location.origin}'` : '';
 
   const flash = (text) => { setStatus(text); setTimeout(() => setStatus(null), 3000); };
+
+  const createClaudeKey = async () => {
+    if (claude?.enabled && !window.confirm('Créer une nouvelle clé ? L’ancienne cessera de fonctionner dans Claude.')) return;
+    try {
+      setClaudeKey((await backendService.createClaudeKey()).key);
+      setClaude({ enabled: true });
+    } catch (err) {
+      flash(`Erreur : ${err.message}`);
+    }
+  };
+
+  const removeClaudeKey = async () => {
+    try {
+      setClaude(await backendService.deleteClaudeKey());
+      setClaudeKey(null);
+      flash('Accès de Claude retiré.');
+    } catch (err) {
+      flash(`Erreur : ${err.message}`);
+    }
+  };
 
   const rotate = async () => {
     if (!window.confirm('Générer un nouveau lien ? Le widget actuel cessera de fonctionner jusqu’à ce que tu recolles le script.')) return;
@@ -133,6 +156,20 @@ export default function WidgetSettings() {
                 </span>
               )}
             </div>
+          </div>
+          <div style={{ ...box, marginTop: 12 }}>
+            <strong>4. Connecter Claude</strong><br />
+            Claude peut lire ton entraînement et ton plan, et écrire ou retirer ses propres séances dans ton calendrier. Il ne voit jamais ta clé Intervals.icu.<br />
+            a. Active l’étape 3, puis crée une clé.<br />
+            b. Sur claude.ai/customize/connectors : ajouter un connecteur personnalisé, colle l’adresse.<br />
+            c. Méthode de connexion : clé API, envoyée en « Authorization: Bearer ». Colle la clé.
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              <button className="btn" onClick={async () => flash(await copy(claudeConnectorUrl()) ? 'Adresse copiée' : 'Copie impossible')}>Copier l’adresse</button>
+              <button className="btn btn-primary" onClick={createClaudeKey} disabled={!claude || !server?.enabled}>{claude?.enabled ? 'Nouvelle clé' : 'Créer la clé'}</button>
+              {claudeKey && <button className="btn" onClick={async () => flash(await copy(claudeKey) ? 'Clé copiée' : 'Copie impossible')}>Copier la clé</button>}
+              {claude?.enabled && <button className="btn btn-danger" onClick={removeClaudeKey}>Retirer l’accès</button>}
+            </div>
+            {claudeKey && <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 6 }}>Copie la clé maintenant : elle ne sera plus affichée.</div>}
           </div>
           {status && <div style={{ fontSize: 12, color: 'var(--accent-orange)', marginTop: 6 }}>{status}</div>}
         </>

@@ -104,4 +104,4 @@ async function refreshAllUsers() {
   return results;
 }
 
-module.exports = { refreshUser, refreshAllUsers };
+module.exports = { refreshUser, refreshAllUsers, dayInZone };

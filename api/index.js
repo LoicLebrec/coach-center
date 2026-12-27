@@ -24,6 +24,7 @@ const { createOAuthSession } = require('./oauth-sessions');
 const crossSyncRouter = require('./cross-sync');
 const widgetRouter = require('./widget');
 const userStoreRouter = require('./user-store');
+const mcpRouter = require('./mcp');
 
 const app = express();
 
@@ -321,6 +322,7 @@ app.delete('/api/connections/:provider', authMiddleware, async (req, res) => {
 app.use('/api/cross-sync', crossSyncRouter);
 app.use('/api/widget', widgetRouter);
 app.use('/api/user-store', userStoreRouter);
+app.use('/api/mcp', mcpRouter);
 
 // ── Connections status (deprecated, use GET /api/connections above) ──────────────
 

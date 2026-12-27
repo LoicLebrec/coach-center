@@ -208,6 +208,18 @@ class BackendService {
         return this.request('DELETE', '/widget/intervals');
     }
 
+    async getClaudeKey() {
+        return this.request('GET', '/mcp/key');
+    }
+
+    async createClaudeKey() {
+        return this.request('POST', '/mcp/key');
+    }
+
+    async deleteClaudeKey() {
+        return this.request('DELETE', '/mcp/key');
+    }
+
     async getWidgetToken() {
         return this.request('GET', '/widget/token');
     }
