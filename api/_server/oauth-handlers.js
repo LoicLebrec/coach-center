@@ -2,6 +2,7 @@ const axios = require('axios');
 const { randomUUID } = require('crypto');
 const { run, get } = require('./db');
 const { validateOAuthSession } = require('./oauth-sessions');
+const { encrypt } = require('./crypto');
 
 // Upsert helper — works for all provider token saves
 const upsertToken = (userId, provider, accessToken, refreshToken, expiresAt, athleteId = null) =>
@@ -14,7 +15,7 @@ const upsertToken = (userId, provider, accessToken, refreshToken, expiresAt, ath
        expires_at    = EXCLUDED.expires_at,
        athlete_id    = COALESCE(EXCLUDED.athlete_id, oauth_tokens.athlete_id),
        updated_at    = NOW()`,
-    [randomUUID(), userId, provider, accessToken, refreshToken, expiresAt, athleteId]
+    [randomUUID(), userId, provider, encrypt(accessToken), refreshToken ? encrypt(refreshToken) : null, expiresAt, athleteId]
   );
 
 // Upsert app connection metadata (for UI display and quick lookup)

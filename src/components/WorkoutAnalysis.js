@@ -18,6 +18,8 @@ import SessionFeedback, { RecentRides, feedbackFor } from './SessionFeedback';
 import RideFeedbackForm from './RideFeedbackForm';
 import { loadFeedback, typeFromRides } from '../services/rideFeedback';
 import persistence from '../services/persistence';
+import { compareRide, dayKey, minutesOf, hm } from '../services/personal';
+import { mergeCalendar, isRace as isRaceEvent, dayOf } from '../services/dailyPlan';
 
 // Convert Strava laps array → format expected by workoutAnalyzer.parseIntervals()
 function stravaLapsToIntervals(laps) {
@@ -747,7 +749,7 @@ function PowerSummarySection({ analysis, ftp, activity }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export default function WorkoutAnalysis({ activities, athlete, plannedEvents, powerCurve = null }) {
+export default function WorkoutAnalysis({ activities, athlete, plannedEvents, powerCurve = null, events = [], initialId = null, onBack = null }) {
   const ftp = athlete?.icu_ftp || athlete?.ftp || null;
 
   const [selectedId, setSelectedId]             = useState(null);
@@ -885,20 +887,28 @@ export default function WorkoutAnalysis({ activities, athlete, plannedEvents, po
 
   // Open the latest ride straight away.
   useEffect(() => {
-    if (selectedId == null && recent.length) handleSelect(recent[0].id);
-  }, [recent, selectedId, handleSelect]);
+    if (selectedId == null && (initialId || recent.length)) handleSelect(initialId || recent[0].id);
+  }, [recent, selectedId, handleSelect, initialId]);
 
-  const selectedDate = selectedActivity ? String(selectedActivity.start_date_local).slice(0, 10)
+  const ride = (activities || []).find(a => String(a.id) === String(selectedId)) || null;
+  const story = useMemo(() => (ride ? compareRide(ride, activities || [],
+    mergeCalendar(plannedEvents || [], events || []).some(e => isRaceEvent(e) && dayOf(e) === dayKey(ride))) : null), [ride, activities, events, plannedEvents]);
+  const selectedDate = ride ? dayKey(ride) : selectedActivity ? String(selectedActivity.start_date_local).slice(0, 10)
     : recent.find(a => String(a.id) === String(selectedId))?.start_date_local?.slice(0, 10);
   const feedback = selectedDate ? feedbackFor(selectedDate, activities || [], prescriptions, plannedEvents || []) : null;
   const toneOf = (date) => feedbackFor(date, activities || [], prescriptions, plannedEvents || []).review?.tone || null;
 
   return (
     <div>
-      <div className="page-header">
-        <div className="page-title">Analyse de séance</div>
-        <div className="page-subtitle">Ce que tu as roulé, comparé à ce qui était prévu</div>
-      </div>
+      {onBack && <button type="button" className="btn back-btn" onClick={onBack}>‹ Calendrier</button>}
+      {ride && story && (
+        <section className="card ride-story">
+          <h1>{ride.name || 'Sortie'}</h1>
+          <p>{new Date(`${dayKey(ride)}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} · {hm(minutesOf(ride))} · {story.kind}</p>
+          <dl>{story.lines.map(l => <div key={l.label} className={l.tone ? `tone-${l.tone}` : ''}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}</dl>
+          {story.next && <p className="ride-story-next">{story.next}</p>}
+        </section>
+      )}
 
       {recent.length === 0 ? (
         <SectionCard>
@@ -908,9 +918,14 @@ export default function WorkoutAnalysis({ activities, athlete, plannedEvents, po
         </SectionCard>
       ) : (
         <>
-          <RecentRides rides={recent} selectedId={selectedId} onSelect={handleSelect} toneOf={toneOf} />
+          {!initialId && <RecentRides rides={recent} selectedId={selectedId} onSelect={handleSelect} toneOf={toneOf} />}
 
-          {feedback && (
+          {feedback && feedback.review?.verdict === 'extra' && (
+            <section className="card ride-story">
+              <RideFeedbackForm date={selectedDate} plan={{ type: typeFromRides(feedback.rides) }} entry={rideFeelings[selectedDate]} onSaved={setRideFeelings} />
+            </section>
+          )}
+          {feedback && feedback.review?.verdict !== 'extra' && (
             <SessionFeedback date={selectedDate} plan={feedback.plan} review={feedback.review}>
               <RideFeedbackForm date={selectedDate} plan={feedback.plan?.blocks?.length ? feedback.plan : { type: typeFromRides(feedback.rides) }}
                 entry={rideFeelings[selectedDate]} onSaved={setRideFeelings} />
@@ -921,7 +936,8 @@ export default function WorkoutAnalysis({ activities, athlete, plannedEvents, po
             <p className="ride-note">FTP non renseignée : l’intensité et la charge ne peuvent pas être calculées.</p>
           )}
 
-          <h2 className="analysis-detail-title">Le détail de la sortie</h2>
+          <details className="ride-detail">
+          <summary>Tous les chiffres de la sortie</summary>
 
           {loading && (
             <div className="loading-state">
@@ -983,6 +999,7 @@ export default function WorkoutAnalysis({ activities, athlete, plannedEvents, po
               </div>
             </SectionCard>
           )}
+          </details>
         </>
       )}
     </div>

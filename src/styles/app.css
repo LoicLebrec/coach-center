@@ -3321,3 +3321,126 @@ button.today-week-day { font-family: var(--font-sans); cursor: pointer; color: i
 .rfb-note { font-size: 13.5px; color: var(--text-2); font-style: italic; margin: 4px 0 0; }
 .rfb-effect { font-size: 13.5px; color: var(--pine); margin: 6px 0 0; }
 .db-ftp-btn { margin-top: 8px; font-size: 13px; padding: 6px 14px; }
+
+/* ═══ Folded cards on Today ═══ */
+.today-fold > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; min-height: 32px; }
+.today-fold > summary::-webkit-details-marker { display: none; }
+.today-fold > summary::after { content: '+'; font-weight: 700; color: var(--pine); }
+.today-fold[open] > summary::after { content: '−'; }
+.today-fold[open] > summary { margin-bottom: 14px; }
+.today-fold-title { flex: 1; font-family: var(--font-display); font-weight: 700; font-size: 17px; color: var(--text-0); }
+summary.today-plan-edit-title { cursor: pointer; min-height: 28px; }
+details.today-plan-edit[open] > summary { margin-bottom: 8px; }
+
+/* ═══ Calendar on a phone: the week as a list of days ═══ */
+@media (max-width: 768px) {
+  .cal-head { flex-direction: column; gap: 10px; }
+  .cal-head .page-subtitle, .cal-head input[type='month'] { display: none; }
+  .calendar-layout > div > .card { padding: 14px; }
+  .calendar-grid.calendar-grid-week { display: flex; flex-direction: column; gap: 0; }
+  .calendar-grid-week .calendar-day {
+    display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; align-items: start;
+    min-height: 52px; padding: 8px 0; border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; box-shadow: none;
+  }
+  .calendar-grid-week .calendar-day:first-child { border-top: none; }
+  .calendar-grid-week .calendar-day-num { flex-direction: column; align-items: flex-start; margin: 0; padding-top: 8px; border: none; font-size: 14px; }
+  .calendar-grid-week .calendar-day-today .calendar-day-num { color: var(--accent-orange); font-weight: 700; }
+  .calendar-grid-week .calendar-week-events { margin: 0; min-height: 0; }
+  .calendar-grid-week .cal-notes { display: none; }
+  .calendar-weekdays { gap: 3px; }
+  .calendar-grid:not(.calendar-grid-week) { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .calendar-grid:not(.calendar-grid-week) .calendar-day { min-height: 62px; padding: 5px; }
+  .today-hero { min-height: 120px; }
+}
+@media (max-width: 768px) {
+  .cal-head > div:last-child { width: 100%; }
+  .cal-head .calendar-view-switch { width: 100%; }
+  .cal-head .calendar-view-switch .btn { flex: 1; justify-content: center; }
+  .cal-head .btn-sm:nth-of-type(2) { flex: 1; justify-content: center; }
+}
+
+/* ═══ My calendar ═══ */
+.mycal, .mytrain { max-width: 760px; margin: 0 auto; }
+.back-btn { margin-bottom: 12px; }
+.mycal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.mycal-head h1 { flex: 1; margin: 0; }
+.mycal-head h1::first-letter { text-transform: uppercase; }
+.mycal-head button { min-width: 40px; height: 40px; border: 1.5px solid var(--border); border-radius: 20px; background: var(--bg-1); color: var(--text-0); font: 600 15px var(--font-sans); cursor: pointer; }
+.mycal-head .mycal-today { padding: 0 12px; font-size: 13px; }
+.mycal .card, .mytrain .card { padding: 16px; margin-bottom: 14px; }
+.mycal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.mycal-names { font-size: 12px; color: var(--text-2); text-align: center; margin-bottom: 4px; }
+.mycal-cell { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 50px; padding-top: 6px; border: none; background: none; color: var(--text-0); font: 500 14px var(--font-sans); cursor: pointer; }
+.mycal-cell.in-week { background: var(--bg-3); }
+.mycal-cell.in-week:nth-child(7n+1) { border-radius: 12px 0 0 12px; }
+.mycal-cell.in-week:nth-child(7n) { border-radius: 0 12px 12px 0; }
+.mycal-cell.is-out span { color: var(--text-3); }
+.mycal-cell.is-today span { color: var(--accent-orange); font-weight: 800; }
+.mycal-cell:focus-visible, .mycal button:focus-visible { outline: 2.5px solid var(--sun); outline-offset: 1px; }
+.mycal-dot { display: inline-block; width: 0; height: 0; border-radius: 50%; background: var(--accent-green); }
+.mycal-dot.s1 { width: 6px; height: 6px; } .mycal-dot.s2 { width: 10px; height: 10px; } .mycal-dot.s3 { width: 15px; height: 15px; }
+.mycal-dot.is-hard { background: var(--accent-orange); }
+.mycal-dot.is-plan { width: 10px; height: 10px; background: none; border: 2px solid var(--text-3); }
+.mycal-flag { position: absolute; top: 3px; right: 4px; }
+.mycal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12.5px; color: var(--text-2); }
+.mycal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.mycal-week header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; font-size: 14px; color: var(--text-1); }
+.mycal-week h2, .mytrain h2 { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--text-0); margin: 0; }
+.mycal-day { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); }
+.mycal-date { display: flex; flex-direction: column; font-size: 12px; color: var(--text-2); line-height: 1.25; }
+.mycal-date b { font-size: 17px; color: var(--text-0); }
+.mycal-day.is-today .mycal-date, .mycal-day.is-today .mycal-date b { color: var(--accent-orange); }
+.mycal-items { display: flex; flex-direction: column; gap: 6px; justify-content: center; min-width: 0; }
+.mycal-ride, .mycal-plan > button { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; width: 100%; min-height: 46px; padding: 6px 12px; text-align: left; border: none; border-radius: 12px; background: var(--bg-3); color: var(--text-0); font: 500 14px var(--font-sans); cursor: pointer; }
+.mycal-ride:disabled { cursor: default; }
+.mycal-ride-name { grid-column: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mycal-ride-meta { grid-column: 1; font-size: 13px; color: var(--text-2); }
+.mycal-ride-load { grid-column: 2; grid-row: 1 / span 2; align-self: center; font: 700 18px var(--font-display); color: var(--accent-green); }
+.mycal-ride.is-hard .mycal-ride-load { color: var(--accent-orange); }
+.mycal-plan > button { background: none; border: 1.5px dashed var(--border-accent); }
+.mycal-plan-more { padding: 8px 12px; font-size: 14px; color: var(--text-1); }
+.mycal-plan-more p { white-space: pre-line; margin: 0 0 8px; }
+.mycal-race { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--text-0); font-size: 14px; }
+.mycal-none { font-size: 14px; color: var(--text-2); align-self: flex-start; padding: 4px 0; }
+.mycal-add { width: 100%; justify-content: center; margin-top: 8px; }
+
+/* ═══ My training ═══ */
+.mytrain h2 { margin-bottom: 12px; }
+.mytrain-top h1, .ride-story h1 { font-family: var(--font-display); font-size: 25px; line-height: 1.15; font-weight: 800; color: var(--text-0); margin: 0 0 8px; overflow-wrap: anywhere; }
+.mytrain-top p, .ride-story > p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text-1); }
+.mytrain-race { margin-top: 10px !important; font-weight: 700; }
+.mytrain-todo { margin: 0; padding: 0; list-style: none; counter-reset: t; display: grid; gap: 14px; }
+.mytrain-todo li { counter-increment: t; display: grid; grid-template-columns: 30px minmax(0, 1fr); font-size: 15px; line-height: 1.45; color: var(--text-1); }
+.mytrain-todo li::before { content: counter(t); grid-row: 1 / span 2; font: 800 22px/1.1 var(--font-display); color: var(--accent-orange); }
+.mytrain-todo b { color: var(--text-0); font-size: 16px; }
+.mytrain-power { display: grid; grid-template-columns: 50px minmax(0, 1fr) 56px 66px; align-items: center; gap: 8px; padding: 7px 0; font-size: 14px; color: var(--text-1); }
+.mytrain-power div { height: 12px; border-radius: 6px; background: var(--bg-3); overflow: hidden; }
+.mytrain-power div i { display: block; height: 100%; border-radius: 6px; background: var(--accent-green); }
+.mytrain-power.is-weak div i { background: var(--accent-orange); }
+.mytrain-power b { text-align: right; color: var(--text-0); } .mytrain-power small { font-size: 13px; color: var(--text-2); }
+.mytrain-note { font-size: 13px; line-height: 1.45; color: var(--text-2); margin: 8px 0 0; }
+.mytrain-weeks { position: relative; display: flex; gap: 6px; height: 170px; }
+.mytrain-weeks > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.mytrain-weeks b { font-size: 12px; line-height: 20px; color: var(--text-1); } .mytrain-weeks small { font-size: 11.5px; line-height: 20px; color: var(--text-2); }
+.mytrain-weeks i { width: 100%; border-radius: 6px 6px 0 0; background: var(--accent-green); }
+.mytrain-weeks .is-now i { opacity: .5; }
+.mytrain-weeks em { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--pine); font-style: normal; pointer-events: none; }
+.mytrain-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; color: var(--text-1); }
+.mytrain-table th { font-size: 12.5px; font-weight: 600; color: var(--text-2); text-align: right; padding: 4px 0 6px 8px; }
+.mytrain-table td { padding: 8px 0 8px 8px; border-top: 1px solid var(--border); text-align: right; }
+.mytrain-table td:first-child { text-align: left; padding-left: 0; } .mytrain-table td:nth-child(2) { font-weight: 700; color: var(--text-0); }
+.mytrain-zones { display: flex; gap: 2px; height: 16px; border-radius: 8px; overflow: hidden; }
+.mytrain-zones .low { background: var(--accent-green); } .mytrain-zones .mid { background: var(--accent-yellow); } .mytrain-zones .high { background: var(--accent-orange); }
+.mytrain-more { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .mytrain-more .btn { justify-content: center; }
+
+/* ═══ One ride, compared with your own ═══ */
+.ride-story { padding: 16px; margin-bottom: 14px; }
+.ride-story dl { margin: 14px 0 0; display: grid; gap: 12px; }
+.ride-story dt { font-size: 13px; font-weight: 600; color: var(--text-2); } .ride-story dd { margin: 0; font-size: 15px; line-height: 1.45; color: var(--text-0); }
+.ride-story .tone-green dd { color: var(--accent-green); } .ride-story .tone-orange dd { color: var(--accent-orange); }
+.ride-story .ride-story-next { margin-top: 14px; font-weight: 600; }
+.ride-detail > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font: 700 16px var(--font-display); color: var(--pine); }
+
+.tabbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mycal-head h1 { font-size: 24px; }
+.mytrain-table th { white-space: nowrap; }

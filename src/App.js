@@ -19,6 +19,8 @@ import WeeklyLoad from './components/WeeklyLoad';
 import CoachChat from './components/CoachChat';
 import AthleteProfile from './components/AthleteProfile';
 import Calendar from './components/Calendar';
+import MyCalendar from './components/MyCalendar';
+import MyTraining from './components/MyTraining';
 import WorkoutBuilder from './components/WorkoutBuilder';
 import SmartWorkoutWizard from './components/SmartWorkoutWizard';
 import GpxRouteBuilder from './components/GpxRouteBuilder';
@@ -64,6 +66,8 @@ const VIEWS = {
   ACTIVITIES: 'activities',
   WEEKLY: 'weekly',
   CALENDAR: 'calendar',
+  PLANNER: 'planner',
+  TRAINING: 'training',
   SETTINGS: 'settings',
 };
 
@@ -169,12 +173,16 @@ export default function App() {
   // initiation uses protected server endpoints.
   const requiresAuth = !!(process.env.REACT_APP_API_URL);
 
-  // Handle ?token= redirect coming back from Google OAuth
-  const _urlParams = new URLSearchParams(window.location.search);
-  if (_urlParams.get('token') && _urlParams.get('userId')) {
-    backendService.token = _urlParams.get('token');
-    backendService.userId = _urlParams.get('userId');
-    backendService.saveToStorage();
+  // Back from Google login. Only accept the answer to a login this browser started.
+  const _login = new URLSearchParams(window.location.hash.slice(1));
+  if (_login.get('token') && _login.get('userId')) {
+    const nonce = localStorage.getItem('coach_login_nonce');
+    if (nonce && nonce === _login.get('nonce')) {
+      backendService.token = _login.get('token');
+      backendService.userId = _login.get('userId');
+      backendService.saveToStorage();
+    }
+    localStorage.removeItem('coach_login_nonce');
     window.history.replaceState({}, '', window.location.pathname);
   }
 
@@ -200,6 +208,8 @@ export default function App() {
   // Data state
   const [wellness, setWellness] = useState([]);
   const [activities, setActivities] = useState([]);
+  const [hiddenRides, setHiddenRides] = useState([]); // synced through Strava: Intervals.icu gives the date only
+  const [rideId, setRideId] = useState(null);
   const [athlete, setAthlete] = useState(null);
   // FTP set in the app (accepted estimate or test result) beats the synced one.
   const [ftpOverride, setFtpOverride] = useState(null);
@@ -471,13 +481,14 @@ export default function App() {
           intervalsService.getWellness(oldest, newest),
           intervalsService.getActivities(oldest, newest),
           intervalsService.getAthlete(),
-          intervalsService.getEvents(oldest, newest),
+          intervalsService.getEvents(oldest, new Date(now.getTime() + 200 * 86400000).toISOString().split('T')[0]),
           intervalsService.getPowerCurve('Ride'),
         ]);
         icuWellness = wellnessData.status === 'fulfilled' ? (wellnessData.value || []) : [];
         icuActivities = activitiesData.status === 'fulfilled' ? (activitiesData.value || []) : [];
         // Intervals.icu lists Strava-synced rides as empty stubs ("not available via the API"):
         // no type, no load. Kept, they show as blank activities and 404 on enrichment.
+        setHiddenRides(icuActivities.filter(a => a.source === 'STRAVA' && !a.type && a.start_date_local));
         icuActivities = icuActivities.filter(a => !(a.source === 'STRAVA' && !a.type));
         icuAthlete = athleteData.status === 'fulfilled' ? normalizeAthleteProfile(athleteData.value || null) : null;
         icuEvents = eventsData.status === 'fulfilled' ? (eventsData.value || []) : [];
@@ -988,7 +999,7 @@ export default function App() {
           </div>
         );
       case VIEWS.WORKOUT_ANALYSIS:
-        return <WorkoutAnalysis activities={activities} athlete={effectiveAthlete} plannedEvents={plannedEvents} powerCurve={powerCurve} />;
+        return <WorkoutAnalysis key={rideId || 'last'} initialId={rideId} events={events} onBack={rideId ? () => { setRideId(null); setView(VIEWS.CALENDAR); } : null} activities={activities} athlete={effectiveAthlete} plannedEvents={plannedEvents} powerCurve={powerCurve} />;
       case VIEWS.NUTRITION:
         return <NutritionCoach athlete={effectiveAthlete} activities={activities} plannedEvents={plannedEvents} />;
       case VIEWS.DASHBOARD:
@@ -1005,6 +1016,18 @@ export default function App() {
       case VIEWS.WEEKLY:
         return <WeeklyLoad activities={activities} loading={loading} />;
       case VIEWS.CALENDAR:
+        return (
+          <MyCalendar activities={activities} hiddenRides={hiddenRides} events={events} plannedEvents={plannedEvents}
+            onOpenRide={(id) => { setRideId(id); setView(VIEWS.WORKOUT_ANALYSIS); }}
+            onRemovePlannedEvent={handleRemovePlannedEvent} onAdd={() => setView(VIEWS.WORKOUT_BUILDER)} />
+        );
+      case VIEWS.TRAINING:
+        return (
+          <MyTraining activities={activities} wellness={wellness} events={events} plannedEvents={plannedEvents} loading={loading}
+            more={[['Dernière sortie', VIEWS.WORKOUT_ANALYSIS], ['Toutes les sorties', VIEWS.ACTIVITIES], ['Courbe de forme', VIEWS.PMC], ['Bilan complet', VIEWS.DASHBOARD]]
+              .map(([label, id]) => [label, () => { setRideId(null); setView(id); }])} />
+        );
+      case VIEWS.PLANNER:
         return (
           <Calendar
             events={events}
@@ -1043,17 +1066,12 @@ export default function App() {
   const MAIN_NAV = [
     [VIEWS.TODAY, 'house', 'Aujourd\'hui'],
     [VIEWS.CALENDAR, 'calendar', 'Calendrier'],
+    [VIEWS.TRAINING, 'trend', 'Analyse'],
   ];
   const NAV_GROUPS = [
-    ['Analyser', [
-      [VIEWS.ACTIVITIES, 'bike', 'Activités'],
-      [VIEWS.WORKOUT_ANALYSIS, 'chart', 'Analyse séance'],
-      [VIEWS.PMC, 'trend', 'Forme (PMC)'],
-      [VIEWS.WEEKLY, 'load', 'Charge hebdo'],
-      [VIEWS.DASHBOARD, 'dashboard', 'Tableau de bord'],
-    ]],
     ['Préparer', [
       [VIEWS.WORKOUT_BUILDER, 'blocks', 'Créer une séance'],
+      [VIEWS.PLANNER, 'calendar', 'Planificateur'],
       [VIEWS.GPX_BUILDER, 'map', 'Parcours GPX'],
       [VIEWS.RACE_CALENDAR, 'flag', 'Courses'],
       [VIEWS.NUTRITION, 'apple', 'Nutrition'],
@@ -1063,9 +1081,12 @@ export default function App() {
       [VIEWS.COACH, 'compass', 'Coach APEX'],
     ]],
   ];
-  // Mobile tab bar: the two main views, the two most used tools, then "Plus".
-  const TAB_NAV = [...MAIN_NAV, [VIEWS.ACTIVITIES, 'bike', 'Activités'], [VIEWS.COACH, 'compass', 'Coach']];
-  const go = (id) => { setView(id); setMoreOpen(false); };
+  // Detail views belong to the analysis entry.
+  const DETAIL_VIEWS = [VIEWS.WORKOUT_ANALYSIS, VIEWS.ACTIVITIES, VIEWS.PMC, VIEWS.WEEKLY, VIEWS.DASHBOARD];
+  const mainOf = (id) => (DETAIL_VIEWS.includes(id) ? (id === VIEWS.WORKOUT_ANALYSIS && rideId ? VIEWS.CALENDAR : VIEWS.TRAINING) : id);
+  // Mobile tab bar: the main views, then "Plus".
+  const TAB_NAV = MAIN_NAV;
+  const go = (id) => { setRideId(null); setView(id); setMoreOpen(false); };
 
   if (!authed) {
     return <LoginPage onSuccess={async () => {
@@ -1091,7 +1112,7 @@ export default function App() {
         {/* ── Navigation ── */}
         <nav className="sidebar-nav">
           {MAIN_NAV.map(([id, ico, label]) => (
-            <button key={id} className={`nav-item nav-item-main ${view === id ? 'active' : ''}`} onClick={() => go(id)}>
+            <button key={id} className={`nav-item nav-item-main ${mainOf(view) === id ? 'active' : ''}`} onClick={() => go(id)}>
               <Picto name={ico} size={21} className="nav-icon" />
               <span>{label}</span>
             </button>
@@ -1147,12 +1168,12 @@ export default function App() {
       {/* ── Mobile tab bar ── */}
       <nav className="tabbar" aria-label="Navigation">
         {TAB_NAV.map(([id, ico, label]) => (
-          <button key={id} className={`tabbar-item ${view === id && !moreOpen ? 'active' : ''}`} onClick={() => go(id)}>
+          <button key={id} className={`tabbar-item ${mainOf(view) === id && !moreOpen ? 'active' : ''}`} onClick={() => go(id)}>
             <Picto name={ico} size={24} />
             <span>{label}</span>
           </button>
         ))}
-        <button className={`tabbar-item ${moreOpen || (!TAB_NAV.some(([id]) => id === view)) ? 'active' : ''}`}
+        <button className={`tabbar-item ${moreOpen || (!TAB_NAV.some(([id]) => id === mainOf(view))) ? 'active' : ''}`}
           onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen}>
           <Picto name="more" size={24} />
           <span>Plus</span>
@@ -1188,6 +1209,9 @@ export default function App() {
 
       <main className={`main-content${view === VIEWS.COACH ? ' coach-active' : ''}${view === VIEWS.GPX_BUILDER ? ' gpx-active' : ''}`}>
         {error && view !== VIEWS.COACH && <div className="error-banner"><span className="error-tag">[ERR]</span> {error}</div>}
+        {DETAIL_VIEWS.includes(view) && !rideId && (
+          <button type="button" className="btn back-btn" onClick={() => go(VIEWS.TRAINING)}>‹ Analyse</button>
+        )}
         {renderView()}
       </main>
     </div>

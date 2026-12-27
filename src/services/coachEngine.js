@@ -75,7 +75,7 @@ function intensityFactor(a) {
 }
 
 /** Seconds per 3-zone bucket for one activity. Power zones first, HR zones next, IF last. */
-function zoneSplit(a) {
+export function zoneSplit(a) {
   const pz = Array.isArray(a.icu_zone_times) ? a.icu_zone_times : null;
   if (pz?.length) {
     const out = { low: 0, mid: 0, high: 0, source: 'power' };

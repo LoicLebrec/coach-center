@@ -5,6 +5,8 @@ require('dotenv').config();
 
 const {
   generateToken,
+  signLoginState,
+  readLoginState,
   authMiddleware,
   registerUser,
   loginUser,
@@ -66,7 +68,7 @@ app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
     if (!email || !password) return res.status(400).json({ error: 'Email et mot de passe requis' });
-    const user = await loginUser(email, password);
+    const user = await loginUser(email, password, String(req.headers['x-real-ip'] || req.ip || ''));
     const token = generateToken(user.id);
     res.json({ userId: user.id, token, name: user.name, avatarUrl: user.avatar_url });
   } catch (err) {
@@ -105,6 +107,9 @@ app.get('/api/auth/google/start', (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId) return res.status(500).json({ error: 'Google OAuth non configuré (GOOGLE_CLIENT_ID manquant)' });
 
+  const nonce = String(req.query.nonce || '');
+  if (!/^[\w-]{20,64}$/.test(nonce)) return res.redirect(`${FRONTEND_URL}?auth_error=${encodeURIComponent('Recharge la page et réessaie')}`);
+
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: googleCallbackUrl(),
@@ -112,16 +117,18 @@ app.get('/api/auth/google/start', (req, res) => {
     scope: 'openid email profile',
     access_type: 'offline',
     prompt: 'select_account',
+    state: signLoginState(nonce),
   });
 
   res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
 });
 
 app.get('/api/auth/google/callback', async (req, res) => {
-  const { code, error } = req.query;
+  const { code, error, state } = req.query;
+  const nonce = readLoginState(state);
 
-  if (error || !code) {
-    return res.redirect(`${FRONTEND_URL}?auth_error=${encodeURIComponent(error || 'No code returned')}`);
+  if (error || !code || !nonce) {
+    return res.redirect(`${FRONTEND_URL}?auth_error=${encodeURIComponent(error || 'Connexion expirée, réessaie')}`);
   }
 
   try {
@@ -139,6 +146,7 @@ app.get('/api/auth/google/callback', async (req, res) => {
       headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
     });
     const profile = profileRes.data;
+    if (!profile.verified_email) throw new Error('Google email not verified');
 
     // Find or create user
     const user = await findOrCreateGoogleUser({
@@ -150,11 +158,11 @@ app.get('/api/auth/google/callback', async (req, res) => {
 
     const token = generateToken(user.id);
 
-    // Redirect back to frontend with JWT in query params (picked up by App.js)
-    res.redirect(`${FRONTEND_URL}?token=${token}&userId=${user.id}&name=${encodeURIComponent(user.name || '')}`);
+    // After the # so the token stays out of server logs (picked up by App.js)
+    res.redirect(`${FRONTEND_URL}#token=${token}&userId=${user.id}&nonce=${nonce}`);
   } catch (err) {
     console.error('[google-oauth]', err.message);
-    res.redirect(`${FRONTEND_URL}?auth_error=${encodeURIComponent('Connexion Google échouée')}`);
+    res.redirect(`${FRONTEND_URL}?auth_error=${encodeURIComponent(/mot de passe existe/.test(err.message) ? err.message : 'Connexion Google échouée')}`);
   }
 });
 

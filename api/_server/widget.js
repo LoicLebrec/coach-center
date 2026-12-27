@@ -116,7 +116,7 @@ router.get('/cron', async (req, res) => {
   }
   try {
     const results = await refreshAllUsers();
-    res.json({ success: true, results });
+    res.json({ success: true, users: results.length });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

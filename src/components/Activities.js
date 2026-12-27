@@ -8,8 +8,8 @@ const ZONE_COLORS = {
   Z4: '#f97316', Z5: '#ef4444', Z6: '#a855f7', Z7: '#8b5cf6',
 };
 const ZONE_LABELS = {
-  Z1: 'Recovery', Z2: 'Endurance', Z3: 'Tempo',
-  Z4: 'Threshold', Z5: 'VO2 Max', Z6: 'Anaerobic', Z7: 'Sprint',
+  Z1: 'Récupération', Z2: 'Endurance', Z3: 'Tempo',
+  Z4: 'Seuil', Z5: 'VO2 Max', Z6: 'Anaérobie', Z7: 'Sprint',
 };
 const ZONE_PCT = {
   Z1: [45, 55], Z2: [56, 75], Z3: [76, 90],
@@ -27,18 +27,20 @@ const WORKOUT_TYPE_COLOR = {
   race:      '#f0b429',
 };
 const WORKOUT_TYPE_LABEL = {
-  recovery:  'Recovery',
+  recovery:  'Récupération',
   endurance: 'Endurance',
   base:      'Base',
   tempo:     'Tempo',
-  threshold: 'Threshold',
-  intervals: 'Intervals',
+  threshold: 'Seuil',
+  intervals: 'Fractionné',
   sprint:    'Sprint',
-  race:      'Race',
+  race:      'Course',
 };
 
 // Normalize intensity factor — intervals.icu returns decimal (0.75 = 75% FTP)
 // but some sources return percentage (75). Values > 3 are almost certainly percent.
+const TYPE_FR = { Ride: 'Route', VirtualRide: 'Virtuel', GravelRide: 'Gravel', MountainBikeRide: 'VTT', Cyclocross: 'Cyclo-cross', Run: 'Course à pied', WeightTraining: 'Musculation' };
+
 function normalizeIF(val) {
   if (val == null) return null;
   const n = Number(val);
@@ -170,13 +172,13 @@ function ActivityDetailChart({ activity, ftp, typeColor }) {
 
   return (
     <div style={{ marginTop: 14 }}>
-      <div style={{ fontSize: 11, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', letterSpacing: '0.08em', marginBottom: 6 }}>EFFORT ESTIMATE</div>
+      <div style={{ fontSize: 11, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', letterSpacing: '0.08em', marginBottom: 6 }}>EFFORT ESTIMÉ</div>
       <ResponsiveContainer width="100%" height={110}>
         <BarChart data={barData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }} barCategoryGap="20%">
           <XAxis dataKey="name" tick={{ fill: 'var(--text-3)', fontSize: 10, fontFamily: 'var(--font-sans)' }} axisLine={false} tickLine={false} />
           <YAxis domain={[0, 160]} tick={{ fill: 'var(--text-3)', fontSize: 9, fontFamily: 'var(--font-mono)' }} tickLine={false} axisLine={false} />
           <RechartsTip
-            formatter={(v, n) => n === 'intensity' ? [`${v}% FTP`, 'Intensity'] : [`${v} min`, 'Duration']}
+            formatter={(v, n) => n === 'intensity' ? [`${v}% FTP`, 'Intensité'] : [`${v} min`, 'Durée']}
             contentStyle={{ background: 'var(--bg-2)', border: '1px solid var(--border)', borderRadius: 6, fontSize: 11 }}
           />
           {ftp && <ReferenceLine y={100} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 3" label={{ value: 'FTP', fill: 'var(--text-3)', fontSize: 9, position: 'right' }} />}
@@ -228,7 +230,7 @@ export default function Activities({ activities, loading, athlete }) {
 
         return {
           ...a,
-          _name: name || type || 'Activity',
+          _name: name || type || 'Sortie',
           _type: type,
           _tss: tss,
           _duration: duration,
@@ -280,7 +282,7 @@ export default function Activities({ activities, loading, athlete }) {
     return (
       <div className="loading-state">
         <div className="loading-spinner" />
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>Loading activities...</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>Chargement des sorties…</span>
       </div>
     );
   }
@@ -289,8 +291,8 @@ export default function Activities({ activities, loading, athlete }) {
     <div>
       <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
         <div>
-          <div className="page-title">Activities</div>
-          <div className="page-subtitle">{sorted.length} activities — last 90 days</div>
+          <div className="page-title">Sorties</div>
+          <div className="page-subtitle">{sorted.length} sorties en 90 jours</div>
         </div>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
           {types.map(t => (
@@ -300,15 +302,15 @@ export default function Activities({ activities, loading, athlete }) {
               onClick={() => setFilterType(t)}
               style={{ padding: '5px 10px', fontSize: 11 }}
             >
-              {t === 'all' ? 'All' : t}
+              {t === 'all' ? 'Tout' : TYPE_FR[t] || t}
             </button>
           ))}
           <div style={{ display: 'flex', gap: 4, marginLeft: 8 }}>
             {[
               { id: 'date', label: 'Date' },
-              { id: 'tss', label: 'TSS' },
-              { id: 'duration', label: 'Time' },
-              { id: 'watts', label: 'Power' },
+              { id: 'tss', label: 'Charge' },
+              { id: 'duration', label: 'Durée' },
+              { id: 'watts', label: 'Puissance' },
             ].map(s => (
               <button
                 key={s.id}
@@ -356,11 +358,11 @@ export default function Activities({ activities, loading, athlete }) {
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                       <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-3)' }}>
-                        {a.dateStr}
+                        {new Date(`${a.dateStr}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })}
                       </span>
-                      {a._type && (
+                      {a._type && a._type !== 'Ride' && (
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, padding: '2px 7px', borderRadius: 20, background: 'var(--bg-3)', color: 'var(--text-3)', letterSpacing: '0.06em' }}>
-                          {a._type}
+                          {TYPE_FR[a._type] || a._type}
                         </span>
                       )}
                       {a._workoutType && (
@@ -383,7 +385,7 @@ export default function Activities({ activities, loading, athlete }) {
                   <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start', flexShrink: 0, marginLeft: 10 }}>
                     {a._duration > 0 && (
                       <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-4)', marginBottom: 1 }}>TIME</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-4)', marginBottom: 1 }}>DURÉE</div>
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: 18, fontWeight: 700, color: typeColor }}>
                           {formatDuration(a._duration)}
                         </div>
@@ -391,7 +393,7 @@ export default function Activities({ activities, loading, athlete }) {
                     )}
                     {a._tss != null && (
                       <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-4)', marginBottom: 1 }}>TSS</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-4)', marginBottom: 1 }}>CHARGE</div>
                         <div style={{ fontFamily: 'var(--font-mono)', fontSize: 18, fontWeight: 700, color: 'var(--accent-cyan)' }}>
                           {Math.round(a._tss)}
                         </div>
@@ -441,7 +443,7 @@ export default function Activities({ activities, loading, athlete }) {
                     </div>
                     {/* Right: metrics grid */}
                     <div>
-                      <div style={{ fontSize: 11, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', letterSpacing: '0.08em', marginBottom: 8 }}>ALL METRICS</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', letterSpacing: '0.08em', marginBottom: 8 }}>TOUTES LES MESURES</div>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
                         {a._duration > 0 && <Metric label="DURATION" value={formatDuration(a._duration)} />}
                         {a._distance != null && <Metric label="DISTANCE" value={a._distance.toFixed(1)} unit="km" />}
@@ -473,7 +475,7 @@ export default function Activities({ activities, loading, athlete }) {
                           {zone && <InfoTip {...METRICS.ZONE} />}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
-                          {zone ? `${zone} · ${ZONE_PCT[zone][0]}–${ZONE_PCT[zone][1]}% FTP` : 'Classified by heart rate'}
+                          {zone ? `${zone} · ${ZONE_PCT[zone][0]}–${ZONE_PCT[zone][1]}% FTP` : 'Classée par fréquence cardiaque'}
                           {a._intensity ? ` · IF ${a._intensity.toFixed(2)}` : ''}
                           {!a._intensity && a._hr ? ` · ${Math.round(a._hr)} bpm avg` : ''}
                         </div>

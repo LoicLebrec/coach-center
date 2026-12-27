@@ -43,7 +43,7 @@ export default function RideFeedbackForm({ date, plan, entry, onSaved, compact =
   const [lo, hi] = expectedRpe(plan?.type);
   return (
     <div className={`rfb${compact ? ' is-compact' : ''}`}>
-      <div className="rfb-title">Comment c’était ?</div>
+      {!compact && <div className="rfb-title">Comment c’était ?</div>}
       <div className="rfb-q">
         <div className="rfb-label">Difficulté ressentie {plan?.type ? <span className="today-muted">(attendu : {lo}–{hi})</span> : null}</div>
         <div className="rfb-scale" role="radiogroup" aria-label="Difficulté de 1 à 10">
@@ -53,6 +53,7 @@ export default function RideFeedbackForm({ date, plan, entry, onSaved, compact =
         </div>
         <div className="rfb-hint">{draft.rpe ? RPE_LABELS[draft.rpe] : '1 = très facile · 10 = à bloc'}</div>
       </div>
+      {(!compact || draft.rpe) && <>
       {quality && (
         <div className="rfb-q">
           <div className="rfb-label">Séance tenue ?</div>
@@ -75,6 +76,7 @@ export default function RideFeedbackForm({ date, plan, entry, onSaved, compact =
         <button type="button" className="btn btn-primary" disabled={!draft.rpe || (quality && !draft.outcome)} onClick={save}>Enregistrer</button>
         {entry && <button type="button" className="btn" onClick={() => setEditing(false)}>Annuler</button>}
       </div>
+      </>}
     </div>
   );
 }
