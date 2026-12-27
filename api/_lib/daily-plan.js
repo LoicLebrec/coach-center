@@ -1978,6 +1978,7 @@ __webpack_require__.r(__webpack_exports__);
 /* harmony export */   ZONE_PCT: () => (/* binding */ ZONE_PCT),
 /* harmony export */   adaptStrength: () => (/* binding */ adaptStrength),
 /* harmony export */   adaptWorkout: () => (/* binding */ adaptWorkout),
+/* harmony export */   blocksFromText: () => (/* binding */ blocksFromText),
 /* harmony export */   buildBaseSession: () => (/* binding */ buildBaseSession),
 /* harmony export */   buildCalendar: () => (/* binding */ buildCalendar),
 /* harmony export */   buildOutlook: () => (/* binding */ buildOutlook),
@@ -2260,8 +2261,42 @@ function computePhysio(wellness, today) {
   };
 }
 
+const zoneOf = (pct) => (pct <= 55 ? 'Z1' : pct <= 75 ? 'Z2' : pct <= 90 ? 'Z3' : pct <= 105 ? 'Z4' : pct <= 120 ? 'Z5' : pct <= 150 ? 'Z6' : 'Z7');
+
+/** Workout text written by the Claude connector (api/_lib/claude-session.js) → blocks. */
+function blocksFromText(text) {
+  const blocks = [];
+  let set = null;
+  const close = () => {
+    if (set) for (let i = 0; i < set.n; i++) blocks.push(...set.steps.map(s => ({ ...s })));
+    set = null;
+  };
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.trim();
+    const rep = /^(\d+)x$/.exec(line);
+    if (rep) { close(); set = { n: Number(rep[1]), steps: [] }; continue; }
+    const m = /^- (?:([^\d%]+) )?((?:\d+[hms])+) (\d+)(?:-(\d+))?%$/.exec(line);
+    if (!m) { if (!line) close(); continue; }
+    const secs = [...m[2].matchAll(/(\d+)([hms])/g)].reduce((t, [, n, u]) => t + n * { h: 3600, m: 60, s: 1 }[u], 0);
+    const pct = (Number(m[3]) + Number(m[4] || m[3])) / 2;
+    const rest = set && set.steps.length > 0 && pct <= 75;
+    const step = { label: rest ? 'Récup' : m[1] || 'Bloc', durationMin: secs / 60, zone: zoneOf(pct) };
+    if (set) set.steps.push(step); else blocks.push(step);
+  }
+  close();
+  return blocks;
+}
+
+/** Sessions saved by Claude keep their own blocks instead of a library session. */
+function withClaudeBlocks(e) {
+  if (!String(e?.uid || '').startsWith('coach-claude-') || isRace(e)) return e;
+  const type = (e.tags || []).map(t => /^coach:(\w+)$/.exec(t)?.[1]).find(Boolean);
+  return { ...e, ...(type ? { trainingType: type } : {}), workoutBlocks: blocksFromText(e.description) };
+}
+
 /** Local plan first, then Intervals.icu events not already copied locally; notes dropped. */
 function mergeCalendar(plannedEvents, events) {
+  events = events.map(withClaudeBlocks);
   return [
     ...plannedEvents.map(e => ({ ...e, _local: true })),
     ...events.filter(e => !plannedEvents.some(p => dayOf(p) === dayOf(e) && (p.name || p.title) === e.name)),

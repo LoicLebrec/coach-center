@@ -6,7 +6,7 @@
 const axios = require('axios');
 const { get, run, all } = require('./db');
 const { decrypt } = require('./crypto');
-const { computeDay, buildSnapshot } = require('./_lib/daily-plan');
+const { computeDay, buildSnapshot } = require('../_lib/daily-plan');
 
 const ICU = 'https://intervals.icu/api/v1';
 
@@ -104,4 +104,4 @@ async function refreshAllUsers() {
   return results;
 }
 
-module.exports = { refreshUser, refreshAllUsers };
+module.exports = { refreshUser, refreshAllUsers, dayInZone };

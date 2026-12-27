@@ -303,7 +303,7 @@ export default function Settings({ connections, onSave, onDisconnect, onRefresh,
         <div className="settings-section-title">Synchro croisée Garmin ↔ Coros</div>
         <div className="settings-section-desc">
           Pousse automatiquement chaque nouvelle activité d'une montre vers l'autre : Garmin voit vos sorties Coros,
-          Coros voit vos sorties Garmin. Tourne toutes les 30 min côté serveur une fois les deux comptes connectés.
+          Coros voit vos sorties Garmin. Tourne une fois par nuit côté serveur une fois les deux comptes connectés.
         </div>
 
         <div style={{

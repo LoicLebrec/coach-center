@@ -10,7 +10,7 @@
   "crons": [
     {
       "path": "/api/cross-sync/cron",
-      "schedule": "*/30 * * * *"
+      "schedule": "0 3 * * *"
     },
     {
       "path": "/api/widget/cron",

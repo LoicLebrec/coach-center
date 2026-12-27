@@ -10,7 +10,7 @@ const {
   loginUser,
   getUserById,
   findOrCreateGoogleUser,
-} = require('./auth');
+} = require('./_server/auth');
 
 const {
   handleIntervalsCallback,
@@ -18,12 +18,13 @@ const {
   handleGarminCallback,
   handleWahooCallback,
   getOAuthToken,
-} = require('./oauth-handlers');
+} = require('./_server/oauth-handlers');
 
-const { createOAuthSession } = require('./oauth-sessions');
-const crossSyncRouter = require('./cross-sync');
-const widgetRouter = require('./widget');
-const userStoreRouter = require('./user-store');
+const { createOAuthSession } = require('./_server/oauth-sessions');
+const crossSyncRouter = require('./_server/cross-sync');
+const widgetRouter = require('./_server/widget');
+const userStoreRouter = require('./_server/user-store');
+const mcpRouter = require('./_server/mcp');
 
 const app = express();
 
@@ -45,7 +46,7 @@ app.get('/api/health', (_req, res) =>
 
 // ── Races (public calendar scrape) ──────────────────────────────────────────────
 // vercel.json routes every /api/* here, so the scraper must be mounted on this app.
-app.get('/api/races', require('./races'));
+app.get('/api/races', require('./_server/races'));
 
 // ── Email / Password auth ─────────────────────────────────────────────────────
 
@@ -303,7 +304,7 @@ app.get('/api/connections/:provider', authMiddleware, async (req, res) => {
 app.delete('/api/connections/:provider', authMiddleware, async (req, res) => {
   try {
     const { provider } = req.params;
-    const { run } = require('./db');
+    const { run } = require('./_server/db');
 
     await run(
       'UPDATE app_connections SET is_active = false WHERE user_id = ? AND provider = ?',
@@ -321,6 +322,7 @@ app.delete('/api/connections/:provider', authMiddleware, async (req, res) => {
 app.use('/api/cross-sync', crossSyncRouter);
 app.use('/api/widget', widgetRouter);
 app.use('/api/user-store', userStoreRouter);
+app.use('/api/mcp', mcpRouter);
 
 // ── Connections status (deprecated, use GET /api/connections above) ──────────────
 
