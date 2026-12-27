@@ -294,7 +294,7 @@ export function autoPlan({ activities = [], wellness = [], events = [], availabi
     const total = Math.round(sum(days.map(d => d.tss || 0)));
     const f = [...new Set(days.map(d => d.focus).filter(Boolean))].map(x => FOCUS_TEXT[x]);
     const why = kind === 'shock' ? 'Bloc concentré : 4 séances courtes et intenses en 6 jours, le reste très facile. Retire-le si tu es fatigué.' : recovering ? 'Semaine légère pour encaisser le bloc concentré.' : kind === 'break' ? 'Tu coupes après la saison pour repartir frais.'
-      : kind === 'race' ? 'Semaine allégée avant ton objectif.' : kind === 'light' ? 'Semaine légère après 3 semaines chargées.'
+      : kind === 'race' ? 'Semaine allégée avant ton objectif. Si tu peux, dors une heure de plus les trois nuits d’avant.' : kind === 'light' ? 'Semaine légère après 3 semaines chargées.'
         : `Tu fais ${habits.recent} de charge par semaine en ce moment${load > habits.recent * 1.02 ? ', on monte doucement' : ', on reste à ton niveau'}.`;
     out.push({
       start, kind, label: ph.label, load: Math.round(load), planned: total, focus: f, why,
