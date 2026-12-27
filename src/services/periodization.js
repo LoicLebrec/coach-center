@@ -504,9 +504,11 @@ const NO_FAMILY_ROTATION = ['endurance', 'recovery', 'openers'];
  *    Natural duration is kept (only extended with Z2 if the day has more time).
  *  - Otherwise: closest duration, fitted to the target.
  */
-export function pickWorkout(type, minutes, phase, { library = LIBRARY_WORKOUTS, level = 1, rotation = 0, exclude = [], levelShift = {} } = {}) {
+export function pickWorkout(type, minutes, phase, { family = null, library = LIBRARY_WORKOUTS, level = 1, rotation = 0, exclude = [], levelShift = {} } = {}) {
   const rides = library.filter(w => (w.type || 'Ride') === 'Ride' && w.kind !== 'race' && w.blocks?.length);
   let pool = rides.filter(w => w.trainingType === type && (!w.phases || w.phases.includes(phase)));
+  // The planner names the exact family it wants (autoPlan).
+  if (family && rides.some(w => w.family === family && w.trainingType === type)) pool = rides.filter(w => w.family === family);
   if (!pool.length) pool = rides.filter(w => w.trainingType === type);
   if (!pool.length) pool = rides.filter(w => w.trainingType === 'endurance');
   const filtered = pool.filter(w => !exclude.includes(w.id) && !exclude.includes(w.family));

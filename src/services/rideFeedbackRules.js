@@ -53,6 +53,27 @@ export function levelShifts(feedback = {}) {
   return out;
 }
 
+/**
+ * Did the last hard sessions hold? Read from the rides, for the days the athlete didn't rate.
+ * prescriptions: { day: { type, family, familyLabel, level, blocks } }. Needs power zones:
+ * heart rate lags too much to judge short efforts.
+ */
+export function feedbackFromRides(prescriptions = {}, activities = []) {
+  const out = {};
+  for (const [day, rx] of Object.entries(prescriptions)) {
+    if (!rx?.family || !rx.blocks?.length) continue;
+    const goal = rx.blocks.filter(b => /^Z[4-7]$/.test(b.zone)).reduce((s, b) => s + (Number(b.durationMin) || 0), 0);
+    if (goal < 3) continue;
+    const rides = activities.filter(a => String(a.start_date_local || '').slice(0, 10) === day && Array.isArray(a.icu_zone_times) && a.icu_zone_times.length);
+    if (!rides.length) continue;
+    const done = rides.reduce((s, a) => s + a.icu_zone_times.filter(z => /^Z[4-7]$/i.test(String(z.id))).reduce((t, z) => t + (Number(z.secs) || 0), 0), 0) / 60;
+    // Under a third, the session was skipped for another ride: that says nothing about the level.
+    if (done < goal * 0.33) continue;
+    out[day] = { type: rx.type, family: rx.family, familyLabel: rx.familyLabel, level: rx.level, outcome: done >= goal * 0.8 ? 'done' : 'partial', auto: true };
+  }
+  return out;
+}
+
 /** Readiness adjustments from yesterday's feedback: [{ delta, reason }]. */
 export function feedbackReadiness(entry) {
   if (!entry) return [];

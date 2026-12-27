@@ -6,8 +6,8 @@
 const axios = require('axios');
 const { get, run, all } = require('./db');
 const { decrypt } = require('./crypto');
-const { computeDay, buildSnapshot, restoreEvents } = require('../_lib/daily-plan');
-const { coachEvents, syncToday } = require('./watch');
+const { computeDay, buildSnapshot, buildOutlook, watchAhead, restoreEvents } = require('../_lib/daily-plan');
+const { coachEvents, syncToday, syncAhead } = require('./watch');
 
 const ICU = 'https://intervals.icu/api/v1';
 
@@ -35,13 +35,14 @@ async function fetchIntervals(athleteId, apiKey, today) {
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   };
-  const [wellness, activities, athlete, events, powerCurve, recentCurve] = await Promise.allSettled([
+  const [wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve] = await Promise.allSettled([
     q(`/athlete/${athleteId}/wellness`, { oldest: shift(-90), newest: today }),
-    q(`/athlete/${athleteId}/activities`, { oldest: shift(-60), newest: today }),
+    q(`/athlete/${athleteId}/activities`, { oldest: shift(-120), newest: today }),
     q(`/athlete/${athleteId}`),
-    q(`/athlete/${athleteId}/events`, { oldest: shift(-7), newest: shift(30) }),
+    q(`/athlete/${athleteId}/events`, { oldest: shift(-90), newest: shift(200) }),
     q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', start: '2010-01-01', end: today }),
     q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: '42d' }),
+    q(`/athlete/${athleteId}/power-curves`, { type: 'Ride', curves: '1y' }),
   ]);
   if (wellness.status === 'rejected' && activities.status === 'rejected') {
     throw new Error(`Intervals.icu: ${wellness.reason?.response?.status || wellness.reason?.message}`);
@@ -54,6 +55,7 @@ async function fetchIntervals(athleteId, apiKey, today) {
     events: val(events, []),
     powerCurve: val(powerCurve, null),
     recentCurve: val(recentCurve, null),
+    yearCurve: val(yearCurve, null),
     // An unreadable calendar must not look like an empty one: nothing is written then.
     eventsOk: events.status === 'fulfilled',
   };
@@ -92,7 +94,7 @@ async function refreshUser(userId, { force = false } = {}) {
     const rows = await coachEvents(userId);
     const athlete = normalizeAthlete(data.athlete, context.athlete || {});
     const checkin = context.checkin?.date === today ? context.checkin : undefined;
-    const day = computeDay({
+    const input = {
       ...data,
       events: restoreEvents(data.events, rows),
       athlete,
@@ -104,11 +106,14 @@ async function refreshUser(userId, { force = false } = {}) {
       feedback: context.feedback || {},
       checkin,
       today,
-    });
+    };
+    const day = computeDay(input);
     const snapshot = buildSnapshot(day, { ftp: athlete.icu_ftp, source: 'server' });
     let watch = { status: 'error' };
     try {
       if (data.eventsOk) watch = await syncToday({ userId, call: icuCall(creds.athlete_id, apiKey), day, events: data.events, rows, activities: data.activities });
+      // The days after too, so the week is on the watch without opening the app.
+      if (data.eventsOk) await syncAhead({ userId, call: icuCall(creds.athlete_id, apiKey), ahead: watchAhead(buildOutlook({ ...input, weaknesses: day.weaknesses, weeks: 2 }), today), today, events: data.events, rows });
     } catch (err) { watch = { status: 'error', error: err.message }; }
     snapshot.watch = { ...watch, at: new Date().toISOString() };
     await run('UPDATE widget_snapshots SET data = ?, source = ?, updated_at = NOW() WHERE user_id = ?', [JSON.stringify(snapshot), 'server', userId]);
@@ -134,7 +139,7 @@ async function readForApp(userId, { oldest, newest, until }) {
   if (!creds) return null;
   const call = icuCall(creds.athlete_id, decrypt(creds.enc_api_key));
   const soft = (p) => p.catch(() => null);
-  const [wellness, activities, athlete, events, powerCurve, recentCurve, coachEventRows] = await Promise.all([
+  const [wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEventRows] = await Promise.all([
     call('get', '/wellness', { oldest, newest }),
     call('get', '/activities', { oldest, newest }),
     soft(call('get', '')),
@@ -142,9 +147,10 @@ async function readForApp(userId, { oldest, newest, until }) {
     call('get', '/events', { oldest, newest: until }),
     soft(call('get', '/power-curves', { type: 'Ride', start: '2010-01-01', end: newest })),
     soft(call('get', '/power-curves', { type: 'Ride', curves: '42d' })),
+    soft(call('get', '/power-curves', { type: 'Ride', curves: '1y' })),
     coachEvents(userId),
   ]);
-  return { wellness, activities, athlete, events, powerCurve, recentCurve, coachEvents: coachEventRows };
+  return { wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEvents: coachEventRows };
 }
 
 module.exports = { readForApp, icuCall, refreshUser, refreshAllUsers, dayInZone };

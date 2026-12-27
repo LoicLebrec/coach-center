@@ -355,31 +355,11 @@ export default function RaceCalendar({ onAddToCalendar, plannedEvents = [] }) {
       ].filter(Boolean).join('\n'),
       source: 'cyclisme-amateur',
       isTargetRace: true,
+      priority: 'B',
+      discipline: /cyclo.?cross|\bcx\b/i.test(`${race.name} ${race.category || ''}`) ? 'cx' : 'road',
     });
 
-    if (taperEnabled) {
-      const raceDate = parseISO(race.date);
-      const taperDate = addDays(raceDate, -10);
-      if (differenceInDays(taperDate, today) >= 0) {
-        onAddToCalendar({
-          title: `Affûtage — ${race.name}`,
-          date: taperDate,
-          type: 'Note',
-          kind: 'training',
-          notes: `Début de l'affûtage. Volume -35%, garder 2 efforts courts et intenses.`,
-          source: 'auto-taper',
-        });
-      }
-      onAddToCalendar({
-        title: `Récupération — ${race.name}`,
-        date: addDays(raceDate, 1),
-        type: 'Note',
-        kind: 'training',
-        notes: `Récupération post-course. Z1/Z2 uniquement pendant 4-5 jours.`,
-        source: 'auto-recovery',
-      });
-    }
-
+    // Easing off before and recovering after are the planner's job (services/autoPlan).
     setSavedIds(prev => new Set([...prev, race.id]));
     setAddedToast(race.name);
     setTimeout(() => setAddedToast(null), 2500);

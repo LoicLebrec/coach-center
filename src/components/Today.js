@@ -15,7 +15,7 @@ import { fmtDose, STRENGTH_KINDS, STRENGTH_LABELS } from '../data/strengthLibrar
 import ExerciseFigure from './ExerciseFigure';
 import SeasonLandscape from './SeasonLandscape';
 import RideFeedbackForm from './RideFeedbackForm';
-import { loadFeedback, typeFromRides } from '../services/rideFeedback';
+import { loadFeedback, typeFromRides, feedbackFromRides } from '../services/rideFeedback';
 import { estimateFtp, ftpSuggestion } from '../services/ftp';
 import { loadWeekTime, saveWeekTime, loadAvailability, setAvailability, availabilityValue, availabilityLabel, AVAILABILITY_OPTIONS } from '../services/availability';
 import Picto from './Pictos';
@@ -224,7 +224,7 @@ function NewCycleForm({ config, onChange, onDone }) {
         <label>
           Phase
           <select value={draft.phase} onChange={e => set({ phase: e.target.value })}>
-            <option value="auto">Auto (selon la date)</option>
+            <option value="auto">Automatique (tes courses et tes sorties)</option>
             {PHASE_ORDER.map(p => <option key={p} value={p}>{PHASES[p].label}</option>)}
           </select>
         </label>
@@ -335,11 +335,12 @@ const TYPE_SHORT = {
   recovery: 'Réc', endurance: 'End', durability: 'Dur', tempo: 'Tmp', force: 'For', sweetspot: 'SS',
   threshold: 'Seuil', vo2: 'VO2', anaerobic: 'Ana', sprint: 'Spr', race_sim: 'Sim', openers: 'Débl', race: 'Course', test: 'Test',
 };
-const SOURCE_LABELS = { override: 'modifié', planned: 'calendrier', plan: 'plan', race: 'course', moved: 'déplacée', availability: 'pas dispo' };
+const SOURCE_LABELS = { done: 'fait', override: 'modifié', planned: 'calendrier', plan: 'plan', race: 'course', moved: 'déplacée', availability: 'pas dispo' };
 
 function weekLabel(w, i) {
   const start = new Date(`${w.start}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   const when = i === 0 ? 'Cette semaine' : i === 1 ? 'Semaine prochaine' : `Semaine du ${start}`;
+  if (w.load) return { when, sub: `${w.phaseInfo.label}${w.focus.length ? ` · ${w.focus.join(', ')}` : ''}` };
   const kind = w.state.isRecoveryWeek ? 'récup' : `S${w.state.weekInCycle}/${w.state.cycleLen}`;
   return { when, sub: `${w.phaseInfo.label} · ${kind}` };
 }
@@ -353,10 +354,10 @@ function PlanAhead({ weeks, today, ftp, activities, overrides, onEdit, availabil
   const day = idx >= 0 ? week.days[idx] : null;
   const label = weekLabel(week, wi);
   const totals = week.days.reduce((t, d) => ({
-    min: t.min + (d.blocks?.length ? blocksMinutes(d.blocks) : 0), tss: t.tss + (d.tss || 0),
+    min: t.min + (d.source === 'done' ? d.minutes : d.blocks?.length ? blocksMinutes(d.blocks) : 0), tss: t.tss + (d.tss || 0),
   }), { min: 0, tss: 0 });
   const goWeek = (i) => { setWi(i); setSel(i === 0 ? today : weeks[i].days[0].date); };
-  const reviews = useMemo(() => Object.fromEntries(week.days.filter(d => d.date < today).map(d => {
+  const reviews = useMemo(() => Object.fromEntries(week.days.filter(d => d.date < today && d.source !== 'done').map(d => {
     const done = activitiesOn(activities, d.date);
     return [d.date, { review: reviewSession(d, done.rides, { past: true }), strengthDone: done.strength }];
   })), [week, activities, today]);
@@ -403,11 +404,11 @@ function PlanAhead({ weeks, today, ftp, activities, overrides, onEdit, availabil
               + `${d.date < today ? ' is-past' : ''}${['override', 'moved'].includes(d.source) ? ' is-edited' : ''}${d.unavailable ? ' is-off' : ''}`}>
             <div className="today-week-letter">{DAY_LETTERS[i]} {Number(d.date.slice(8))}</div>
             <div className="today-week-type">
-              {d.type === 'rest' ? '—' : (
+              {d.type === 'rest' ? '—' : d.source === 'done' ? 'fait' : (
                 <><span className="t-long">{TYPE_LABELS[d.type] || d.type}</span><span className="t-short">{TYPE_SHORT[d.type] || d.type}</span></>
               )}
             </div>
-            {d.blocks?.length > 0 && <div className="today-week-min">{Math.round(blocksMinutes(d.blocks))}′</div>}
+            {(d.blocks?.length > 0 || (d.source === 'done' && d.minutes > 0)) && <div className="today-week-min">{d.source === 'done' ? d.minutes : Math.round(blocksMinutes(d.blocks))}′</div>}
             {d.strength && <div className="today-week-strength" title={d.strength.title}>+ renfo</div>}
             {d.carried && <div className="today-week-carry">+{d.carried.minutes}′</div>}
             {availability[d.date] && <div className="today-week-avail">{availability[d.date].off ? 'pas dispo' : availabilityLabel(availability[d.date])}</div>}
@@ -422,7 +423,7 @@ function PlanAhead({ weeks, today, ftp, activities, overrides, onEdit, availabil
             <div>
               <div className="today-metric-label">{fmtDay(day.date)} · {SOURCE_LABELS[day.source]}</div>
               <div className="today-session-title" style={{ fontSize: 17 }}>
-                {day.type === 'rest' ? 'Repos' : day.type === 'race' ? <><Picto name="flag" size={18} className="picto-inline" /> {day.title}</> : day.title || TYPE_LABELS[day.type]}
+                {day.source === 'done' ? (day.minutes ? `Roulé ${day.minutes} min` : 'Repos') : day.type === 'rest' ? 'Repos' : day.type === 'race' ? <><Picto name="flag" size={18} className="picto-inline" /> {day.title}</> : day.title || TYPE_LABELS[day.type]}
               </div>
             </div>
           </div>
@@ -433,6 +434,7 @@ function PlanAhead({ weeks, today, ftp, activities, overrides, onEdit, availabil
                 {day.familyLabel && day.level ? ` · ${day.familyLabel} niv. ${day.level}/${day.levelCount}` : ''}
                 {day.objective ? ` · ${day.objective}` : ''}
               </p>
+              {day.reason && <p className="today-hint">{day.reason}</p>}
               <ZoneBar blocks={day.blocks} />
               <BlockList blocks={day.blocks} ftp={ftp} />
             </>
@@ -665,7 +667,7 @@ const WATCH_TEXT = {
 /* ───────────────────────── main ───────────────────────── */
 
 export default function Today({
-  wellness = [], activities = [], athlete, events = [], plannedEvents = [], powerCurve = null, recentCurve = null, loading, onOpenSettings,
+  wellness = [], activities = [], athlete, events = [], plannedEvents = [], powerCurve = null, recentCurve = null, yearCurve = null, loading, onOpenSettings,
   onAddPlannedEvent, onRemovePlannedEvent, onExportToZwift, onSendToWahoo, onOpenCalendar, onUpdateFtp,
 }) {
   const today = localDayKey();
@@ -730,7 +732,17 @@ export default function Today({
   }, []);
 
   // How past rides felt (services/rideFeedback): tomorrow's readiness, next levels.
-  const [feedback, setFeedback] = useState({});
+  const [rated, setFeedback] = useState({});
+  // The last 4 weeks of prescriptions: what was held or not is read from the rides.
+  const [prescribed, setPrescribed] = useState({});
+  useEffect(() => {
+    let alive = true;
+    const days = Array.from({ length: 28 }, (_, i) => localDayKey(new Date(Date.now() - (i + 1) * 86400000)));
+    Promise.all(days.map(d => persistence.getPref(`prescription-${d}`, null).catch(() => null)))
+      .then(l => { if (alive) setPrescribed(Object.fromEntries(days.map((d, i) => [d, l[i]]).filter(([, v]) => v))); });
+    return () => { alive = false; };
+  }, [today]);
+  const feedback = useMemo(() => ({ ...feedbackFromRides(prescribed, activities), ...rated }), [prescribed, activities, rated]);
   useEffect(() => {
     loadFeedback().then(setFeedback);
     const onChange = (e) => setFeedback(e.detail || {});
@@ -740,15 +752,16 @@ export default function Today({
 
   const day = useMemo(() => computeDay({
     wellness, activities, athlete, events, plannedEvents, powerCurve,
-    season, profileWeaknesses: profile.weaknesses || [], checkin, today, responder, availability, feedback, recentCurve,
-  }), [recentCurve, wellness, activities, athlete, events, plannedEvents, powerCurve, season, profile.weaknesses, checkin, today, responder, availability, feedback]);
+    season, profileWeaknesses: profile.weaknesses || [], checkin, today, responder, availability, feedback, recentCurve, yearCurve,
+  }), [recentCurve, yearCurve, wellness, activities, athlete, events, plannedEvents, powerCurve, season, profile.weaknesses, checkin, today, responder, availability, feedback]);
   const {
     physio, cal, seasonState, analysis, readiness, base, adapted, strength, cycle, changes, form, phaseInfo,
     level: lvl, targets,
   } = day;
   const outlook = useMemo(() => buildOutlook({
     season, plannedEvents, events, weaknesses: day.weaknesses, today, weeks: 4, responder, availability, feedback,
-  }), [season, plannedEvents, events, day.weaknesses, today, responder, availability, feedback]);
+    activities, wellness, athlete, recentCurve, yearCurve,
+  }), [activities, wellness, athlete, recentCurve, yearCurve, season, plannedEvents, events, day.weaknesses, today, responder, availability, feedback]);
 
   // Keep what was prescribed today so the session analysis can compare the ride to it.
   // The prescription is built from the start-of-day state, so it stays put once ridden.
@@ -795,7 +808,8 @@ export default function Today({
         profileWeaknesses: profile.weaknesses || [],
         responder,
         checkin: { date: today, ...checkin },
-        plannedEvents: plannedEvents.filter(e => dayOf(e) >= today && dayOf(e) <= horizon),
+        // Races shape the whole season; other sessions only matter for the next weeks.
+        plannedEvents: plannedEvents.filter(e => dayOf(e) >= today && (dayOf(e) <= horizon || String(e.kind).toLowerCase() === 'race')),
         athlete: { icu_ftp: ftp, icu_weight: num(athlete?.icu_weight) || num(athlete?.weight) || null },
         availability: Object.fromEntries(Object.entries(availability).filter(([k]) => k <= horizon)),
         feedback: Object.fromEntries(Object.entries(feedback).filter(([k]) => k >= localDayKey(new Date(Date.now() - 42 * 86400000)))),
@@ -914,7 +928,7 @@ export default function Today({
           </div>
         )}
         {doneToday.rides.length > 0 && (
-          <RideFeedbackForm date={today} plan={todayPlanForFeedback} entry={feedback[today]} onSaved={setFeedback} />
+          <RideFeedbackForm date={today} plan={todayPlanForFeedback} entry={rated[today]} onSaved={setFeedback} />
         )}
 
         {cal.race ? (
@@ -952,6 +966,7 @@ export default function Today({
             )}
             <div className="today-session-title">{adapted.title}</div>
             <p className="today-hint">{[fmtDur(adapted.minutes), adapted.objective].filter(Boolean).join(' · ')}</p>
+            {base.reason && <p className="today-reason">{base.reason}</p>}
             {readiness.level !== 'go' && <p className="today-verdict-short">{lvl.text}</p>}
             {whyChanged(day) ? <p className="today-verdict-short">{whyChanged(day)}</p>
               : changes.length > 0 && <p className="today-verdict-short">Adapté aujourd’hui : {changes.join(', ')}.</p>}
@@ -1083,7 +1098,7 @@ export default function Today({
         </div>
       </details>
 
-      {yesterdayRides.length > 0 && !feedback[yesterdayKey] && (
+      {yesterdayRides.length > 0 && !rated[yesterdayKey] && (
         <section className="today-card">
           <div className="today-card-head"><h2>Ta sortie d’hier</h2></div>
           <p className="today-hint">{yesterdayRides.map(a => a.name || 'Sortie').join(', ')} : dis comment c’était, le plan s’en sert pour la suite.</p>
@@ -1111,20 +1126,19 @@ export default function Today({
       )}
 
       {strength && (
-        <section className="today-card">
-          <div className="today-card-head">
-            <h2>Renfo du jour</h2>
-            {doneToday.strength.length > 0
-              ? <span className="today-pill tone-green">✓ fait</span>
+        <details className="today-card today-fold">
+          <summary>
+            <span className="today-fold-title">Renfo du jour, {strength.minutes} min</span>
+            {doneToday.strength.length > 0 ? <span className="today-pill tone-green">✓ fait</span>
               : strength.adjusted && <span className="today-pill tone-yellow">{strength.adjusted}</span>}
-          </div>
+          </summary>
           <div className="today-session-title" style={{ fontSize: 17 }}>{strength.title}</div>
           <StrengthDetail session={strength} />
           <p className="today-hint today-muted">
             {adapted ? 'Après la sortie ou au moins 6 h plus tard. ' : ''}Sans matériel : une chaise, un mur.
           </p>
           <p className="today-ref">Réf. : {strength.ref}</p>
-        </section>
+        </details>
       )}
 
 
@@ -1171,12 +1185,12 @@ export default function Today({
           <div className="today-card-head">
             <h2>Phase : {phaseInfo.label}</h2>
             <span className={`today-pill tone-${seasonState.isRecoveryWeek ? 'blue' : 'muted'}`}>
-              {seasonState.isRecoveryWeek
+              {day.plan ? `${day.plan.load} de charge visée` : seasonState.isRecoveryWeek
                 ? 'Semaine de récup'
                 : `Semaine ${seasonState.weekInCycle}/${seasonState.cycleLen} · charge`}
             </span>
           </div>
-          <p className="today-hint">{phaseInfo.desc} <span className="today-muted">({seasonState.reason})</span></p>
+          <p className="today-hint">{phaseInfo.desc} {!day.plan && <span className="today-muted">({seasonState.reason})</span>}</p>
           <div className="today-inline">
             <button type="button" className="today-link" onClick={() => { setShowNewCycle(v => !v); setShowSeasonSettings(false); }}>
               + Nouveau cycle

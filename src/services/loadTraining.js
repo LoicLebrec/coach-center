@@ -15,16 +15,17 @@ const soft = (p) => p.catch(() => null);
 
 async function direct({ oldest, newest, until }) {
   const signedIn = backendService.isAuthenticated();
-  const [wellness, activities, athlete, events, powerCurve, recentCurve, coachEvents] = await Promise.all([
+  const [wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEvents] = await Promise.all([
     intervalsService.getWellness(oldest, newest),
     intervalsService.getActivities(oldest, newest),
     intervalsService.getAthlete(),
     intervalsService.getEvents(oldest, until),
     soft(within(intervalsService.getPowerCurve('Ride'), 8000, 'La courbe de puissance')),
     soft(within(intervalsService.getPowerCurves(['42d']), 8000, 'La courbe de puissance')),
+    soft(within(intervalsService.getPowerCurves(['1y']), 8000, 'La courbe de puissance')),
     signedIn ? backendService.getCoachEvents() : [],
   ]);
-  return { wellness, activities, athlete, events, powerCurve, recentCurve, coachEvents };
+  return { wellness, activities, athlete, events, powerCurve, recentCurve, yearCurve, coachEvents };
 }
 
 export async function loadTraining(range, { wait = 12000 } = {}) {

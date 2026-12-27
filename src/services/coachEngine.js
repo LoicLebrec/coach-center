@@ -101,14 +101,14 @@ export function zoneSplit(a) {
   return { low: secs * 0.55, mid: secs * 0.15, high: secs * 0.3, source: 'if' };
 }
 
-/** A hard day: IF ≥ 0.85, or ≥ 10 min above threshold, or a race. */
+/** A hard day: IF ≥ 0.85, or ≥ 15 min above threshold, or a race. */
 export function isHardActivity(a) {
   const kind = String(a?.kind || a?.sub_type || a?.category || '').toLowerCase();
   if (kind === 'race' || kind.startsWith('race_')) return true;
   const f = intensityFactor(a);
   if (f != null && f >= 0.85) return true;
   const z = zoneSplit(a);
-  return !!(z && z.source !== 'if' && z.high >= 600);
+  return !!(z && z.source !== 'if' && z.high >= 900);
 }
 
 const ENDURANCE_SPORTS = /ride|cycl|bike|velo|run|ski|row/i;
@@ -168,7 +168,7 @@ const PHASE_MAX_HARD = { transition: 0, base: 2, build: 3, competition: 3, peak:
 /**
  * Everything the data says, before choosing a session.
  */
-export function analyzeTraining({ wellness = [], activities = [], athlete = null, powerCurve = null, seasonState = null, today = dayKey(new Date()) }) {
+export function analyzeTraining({ wellness = [], activities = [], athlete = null, powerCurve = null, seasonState = null, weekLoad = null, today = dayKey(new Date()) }) {
   const signals = [];
   const phase = seasonState?.phase || 'base';
 
@@ -255,7 +255,7 @@ export function analyzeTraining({ wellness = [], activities = [], athlete = null
 
   let rampTarget = seasonState?.isRecoveryWeek ? -4 : (PHASE_RAMP[phase] ?? 3);
   if (ramp7 != null && ramp7 > 8) rampTarget = Math.min(rampTarget, 0);
-  const weekTarget = ctl != null ? Math.max(0, Math.round(7 * (ctl + 6 * rampTarget))) : null;
+  const weekTarget = weekLoad ?? (ctl != null ? Math.max(0, Math.round(7 * (ctl + 6 * rampTarget))) : null);
   const daysLeft = 7 - daysBetween(monday, today);
   const remaining = weekTarget != null ? Math.max(0, weekTarget - doneBefore) : null;
   const week = {

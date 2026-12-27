@@ -7,14 +7,16 @@
 import { inferTrainingType } from './workout-rules';
 import {
   PHASES, getSeasonState, templateForDay, weekPlan, pickWorkout, fitToDuration, keepRepRatio,
-  lowerOneZone, countWork, blocksMinutes, progressionFor, strengthLevel, shrinkToFit,
+  lowerOneZone, countWork, blocksMinutes, progressionFor, strengthLevel, strengthForWeek, shrinkToFit,
 } from './periodization';
 import { strengthSession } from '../data/strengthLibrary';
 import { levelShifts, feedbackReadiness } from './rideFeedbackRules';
 import { analyzeTraining, decideSession, dataWeaknesses, estimateTss, suggestCycle } from './coachEngine';
 import { num } from './number';
+import { autoPlan } from './autoPlan';
+import { powerNow } from './personal';
 import { ZONE_PCT, personalTargets, recentEftp } from './targets';
-import { groupSets, sessionText, frLabel, frTitle } from './workoutText';
+import { groupSets, sessionText, blockLabel, frTitle } from './workoutText';
 
 export { ZONE_PCT, groupSets, sessionText };
 export const TYPE_LABELS = {
@@ -359,8 +361,27 @@ export function buildCalendar(plannedEvents, events, today) {
   };
 }
 
+export const isAuto = (season) => (season?.mode || 'auto') !== 'manual';
+
+/** The season the app works out by itself (services/autoPlan), from what computeDay receives. */
+export function seasonPlan({ activities, wellness, events = [], plannedEvents = [], availability = {}, recentCurve = null, yearCurve = null, today, weeks = 4 }) {
+  const both = { list: [...(recentCurve?.list || []), ...(yearCurve?.list || [])] };
+  return autoPlan({ activities, wellness, events: mergeCalendar(plannedEvents, events), availability, power: powerNow(both), today, weeks });
+}
+
+/** Strength work goes around the rides of an automatic week. */
+function autoWeek(wk, seasonState, overrides = {}, today) {
+  const flags = wk.days.map((d, i) => ({ today: d.type === 'race', tomorrow: wk.days[i + 1]?.type === 'race' }));
+  const auto = strengthForWeek(seasonState, wk.days, flags);
+  return wk.days.map((d, i) => {
+    const o = overrides[d.date];
+    const strength = d.date < today || o?.strength === false ? null : typeof o?.strength === 'string' ? o.strength : o?.strength === true ? auto[i] || 'core' : auto[i];
+    return { ...d, ...(o?.type ? { type: o.type, minutes: o.type === 'rest' ? 0 : Number(o.minutes) || 60, overridden: true, family: null, level: null, reason: null } : {}), strength };
+  });
+}
+
 /** Base session: planned blocks > planned name matched to library > season template — then the data checks. */
-export function buildBaseSession({ cal, seasonState, progression, weaknesses, analysis, date, override = null, responder = null, maxMinutes = null, targetMinutes = null }) {
+export function buildBaseSession({ cal, seasonState, progression, weaknesses, analysis, date, override = null, responder = null, maxMinutes = null, targetMinutes = null, autoDay = null }) {
   // A day edited by hand in the plan beats whatever the calendar had.
   const planned = override ? null : cal.planned;
   if (planned) {
@@ -379,13 +400,14 @@ export function buildBaseSession({ cal, seasonState, progression, weaknesses, an
     const w = pickWorkout(d.type, maxMinutes ? Math.min(d.minutes, maxMinutes) : d.minutes, seasonState.phase, progression);
     return { ...w, source: 'planned-matched', plannedName: planned.name || planned.title, trainingType: d.type, dataChanges: d.changes };
   }
-  const tpl = templateForDay(seasonState, date, { weaknesses, hasRaceTomorrow: cal.raceTomorrow, override, responder });
+  const tpl = autoDay && !override ? { type: autoDay.type, minutes: autoDay.minutes } : templateForDay(seasonState, date, { weaknesses, hasRaceTomorrow: cal.raceTomorrow, override, responder });
   if (tpl.type === 'rest') return { rest: true, source: tpl.overridden ? 'override' : 'season' };
   if (targetMinutes && tpl.type !== 'recovery') tpl.minutes = targetMinutes;
   else if (maxMinutes) tpl.minutes = Math.min(tpl.minutes, maxMinutes);
   const d = decideSession(tpl, analysis);
-  const w = pickWorkout(d.type, d.minutes, seasonState.phase, progression);
-  return { ...w, source: tpl.overridden ? 'override' : 'season', trainingType: d.type, plannedType: tpl.type, dataChanges: d.changes };
+  const own = autoDay && !override && d.type === autoDay.type ? { family: autoDay.family, ...(autoDay.level ? { level: autoDay.level } : {}) } : {};
+  const w = pickWorkout(d.type, d.minutes, seasonState.phase, { ...progression, ...own });
+  return { ...w, source: tpl.overridden ? 'override' : 'season', trainingType: d.type, plannedType: tpl.type, dataChanges: d.changes, ...(own.family !== undefined || d.type === autoDay?.type ? { reason: autoDay?.reason } : {}) };
 }
 
 /**
@@ -396,7 +418,7 @@ export function buildBaseSession({ cal, seasonState, progression, weaknesses, an
 export function computeDay({
   wellness = [], activities = [], athlete = null, events = [], plannedEvents = [], powerCurve = null,
   season, profileWeaknesses = [], checkin = DEFAULT_CHECKIN, today = localDayKey(), responder = null,
-  availability = {}, feedback = {}, recentCurve = null,
+  availability = {}, feedback = {}, recentCurve = null, yearCurve = null,
 }) {
   const date = dateOf(today);
   // A cycle scheduled from the suggestion takes over on its start date.
@@ -404,8 +426,9 @@ export function computeDay({
   if (pending?.cycleStart && pending.cycleStart <= today) season = { ...season, ...pending, pendingCycle: null };
   const physio = computePhysio(wellness, today);
   const cal = buildCalendar(plannedEvents, events, today);
-  const seasonState = getSeasonState(season, date);
-  const analysis = analyzeTraining({ wellness, activities, athlete, powerCurve, seasonState, today });
+  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, today, weeks: 1 }) : null;
+  const seasonState = plan ? plan.weeks[0].state : getSeasonState(season, date);
+  const analysis = analyzeTraining({ wellness, activities, athlete, powerCurve, seasonState, weekLoad: plan ? plan.weeks[0].load : null, today });
   // Manual cycle focus > limiter measured on the power curve > self-declared profile.
   const weaknesses = season?.cycleFocus && season.cycleFocus !== 'auto'
     ? [season.cycleFocus]
@@ -413,7 +436,7 @@ export function computeDay({
   const progression = { ...progressionFor(seasonState, responder), levelShift: levelShifts(feedback) };
   const overrides = season?.dayOverrides || {};
   const yesterday = (() => { const y = dateOf(today); y.setDate(y.getDate() - 1); return localDayKey(y); })();
-  const week = weekPlan(seasonState, date, { weaknesses, raceDays: cal.raceDays, overrides, responder, availability, today });
+  const week = plan ? autoWeek(plan.weeks[0], seasonState, overrides, today) : weekPlan(seasonState, date, { weaknesses, raceDays: cal.raceDays, overrides, responder, availability, today });
   const todayPlan = week.find(d => d.date === today) || {};
   const avail = availability?.[today] || null;
   const readiness = computeReadiness({
@@ -428,7 +451,8 @@ export function computeDay({
       cal, seasonState, progression, weaknesses, analysis, date, override: overrides[today] || availOverride, responder,
       // Time available: sets the session length (calendar sessions are only shortened).
       maxMinutes: num(avail?.minutes),
-      targetMinutes: todayPlan.capped || todayPlan.carried ? todayPlan.minutes : null,
+      targetMinutes: !plan && (todayPlan.capped || todayPlan.carried) ? todayPlan.minutes : null,
+      autoDay: plan && !todayPlan.unavailable && !todayPlan.race && !todayPlan.fixed ? todayPlan : null,
     }),
     ...(todayPlan.unavailable ? { unavailable: true } : {}),
     ...(todayPlan.movedFrom ? { movedFrom: todayPlan.movedFrom } : {}),
@@ -443,15 +467,15 @@ export function computeDay({
   const adapted = cal.race || base.rest ? null : adaptWorkout(base, readiness.level, timeCap.length ? Math.min(...timeCap) : null, seasonState.phase);
   const strengthKind = week.find(d => d.date === today)?.strength || null;
   const strength = cal.race ? null : adaptStrength(strengthKind, strengthLevel(seasonState), readiness.level);
-  const cycle = suggestCycle({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
-  const own = (w) => (w?.blocks ? { ...w, title: frTitle(w.title), blocks: w.blocks.map(b => ({ ...b, label: frLabel(b.label), pct: b.pct || targets.zones[b.zone] })) } : w);
+  const cycle = plan ? null : suggestCycle({ analysis, seasonState, season, today, weaknesses: profileWeaknesses });
+  const own = (w) => (w?.blocks ? { ...w, title: frTitle(w.title), blocks: w.blocks.map(b => ({ ...b, label: blockLabel(b), pct: b.pct || targets.zones[b.zone] })) } : w);
   return {
-    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets,
+    today, season, physio, cal, seasonState, analysis, weaknesses, progression, week, readiness, base: own(base), adapted: own(adapted), strength, cycle, targets, plan: plan ? { ...plan.weeks[0], assumptions: plan.assumptions } : null,
     // Compared with the session as planned, before the time available shortened it.
     changes: diffWorkouts(base.source === 'planned' && cal.planned?.workoutBlocks?.length ? { ...base, blocks: cal.planned.workoutBlocks } : base, adapted),
     form: formStatus(physio.tsb),
     level: LEVELS[readiness.level],
-    phaseInfo: PHASES[seasonState.phase],
+    phaseInfo: { ...PHASES[seasonState.phase], ...(seasonState.label ? { label: seasonState.label, desc: plan.weeks[0].why } : {}) },
   };
 }
 
@@ -460,13 +484,17 @@ export function computeDay({
  * would get. Precedence per day: race > hand-made override > calendar session > season template.
  * No readiness adaptation here — that only exists for today.
  */
-export function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = [], today = localDayKey(), weeks = 4, responder = null, availability = {}, feedback = {} }) {
+export function buildOutlook({ season, plannedEvents = [], events = [], weaknesses = [], today = localDayKey(), weeks = 4, responder = null, availability = {}, feedback = {}, activities = [], wellness = [], athlete = null, recentCurve = null, yearCurve = null }) {
   const shift = levelShifts(feedback);
   const all = mergeCalendar(plannedEvents, events);
   const byDay = new Map();
   for (const e of all) byDay.set(dayOf(e), [...(byDay.get(dayOf(e)) || []), e]);
   const raceDays = new Set(all.filter(isRace).map(dayOf));
   const overrides = season?.dayOverrides || {};
+  const plan = isAuto(season) ? seasonPlan({ activities, wellness, events, plannedEvents, availability, recentCurve, yearCurve, today, weeks }) : null;
+  const ftp = num(athlete?.icu_ftp) || num(athlete?.ftp) || null;
+  const targets = personalTargets({ ftp, eftp: recentEftp(activities, today), recentCurve });
+  const mine = (bs) => bs.map(b => ({ ...b, label: blockLabel(b), pct: b.pct || targets.zones[b.zone] }));
 
   return Array.from({ length: weeks }, (_, w) => {
     const ref = dateOf(today);
@@ -476,10 +504,12 @@ export function buildOutlook({ season, plannedEvents = [], events = [], weakness
     // A scheduled cycle counts for the weeks after its start.
     const p = season?.pendingCycle;
     const cfg = p?.cycleStart && p.cycleStart <= refKey ? { ...season, ...p, pendingCycle: null } : season;
-    const state = getSeasonState(cfg, ref);
+    const wk = plan?.weeks[w];
+    const state = wk ? wk.state : getSeasonState(cfg, ref);
     const progression = { ...progressionFor(state, responder), levelShift: shift };
     const sLevel = strengthLevel(state);
-    const days = weekPlan(state, ref, { weaknesses, raceDays, overrides, responder, availability, today }).map(d => {
+    const days = (wk ? autoWeek(wk, state, overrides, today) : weekPlan(state, ref, { weaknesses, raceDays, overrides, responder, availability, today })).map(d => {
+      if (d.past) return { ...d, blocks: [], strength: null };
       const evs = byDay.get(d.date) || [];
       const race = evs.find(isRace);
       if (race) return { ...d, type: 'race', minutes: 0, source: 'race', title: race.name || race.title || 'Course', blocks: [], strength: null };
@@ -496,19 +526,20 @@ export function buildOutlook({ season, plannedEvents = [], events = [], weakness
           : pickWorkout(type, cap ? Math.min(minutes, cap) : minutes, state.phase, progression).blocks;
         if (cap && blocksMinutes(blocks) > cap + 3) blocks = shrinkToFit(blocks, cap);
         return {
-          date: d.date, type, minutes, source: 'planned', blocks, strength: d.strength,
-          title: planned.name || planned.title, objective: planned.notes || '', tss: estimateTss(blocks),
+          date: d.date, type, minutes, source: 'planned', blocks: mine(blocks), strength: d.strength,
+          title: planned.name || planned.title, objective: planned.notes || '', tss: estimateTss(mine(blocks)),
         };
       }
       const source = d.overridden ? 'override' : d.movedFrom ? 'moved' : 'plan';
       if (d.type === 'rest') return { ...d, source, blocks: [] };
-      const wk = pickWorkout(d.type, d.minutes, state.phase, progression);
+      const wo = pickWorkout(d.type, d.minutes, state.phase, { ...progression, ...(d.family ? { family: d.family } : {}), ...(d.level ? { level: d.level } : {}) });
+      const own = mine(wo.blocks);
       return {
-        ...d, source, blocks: wk.blocks, title: wk.title, objective: wk.objective, tss: estimateTss(wk.blocks),
-        family: wk.family, familyLabel: wk.familyLabel, level: wk.level, levelCount: wk.levelCount,
+        ...d, source, blocks: own, title: frTitle(wo.title), objective: wo.objective, tss: estimateTss(own),
+        family: wo.family, familyLabel: wo.familyLabel, level: wo.level, levelCount: wo.levelCount,
       };
     });
-    return { start: days[0].date, state, phaseInfo: PHASES[state.phase], days };
+    return { start: days[0].date, state, phaseInfo: { ...PHASES[state.phase], ...(state.label ? { label: state.label } : {}) }, days, ...(wk ? { why: wk.why, focus: wk.focus, load: wk.load, races: wk.races } : {}) };
   });
 }
 
@@ -518,12 +549,25 @@ export function whyChanged({ base }) {
   return `À la place de « ${base.plannedName} » : ${base.dataChanges.map(c => c.text).join(', ')}.`;
 }
 
+/** The next days (tomorrow on) as workouts for the calendar the watch reads: { 'YYYY-MM-DD': workout | null }. */
+export function watchAhead(outlook, today, days = 6) {
+  const last = new Date(`${today}T12:00:00`); last.setDate(last.getDate() + days);
+  const out = {};
+  outlook.flatMap(w => w.days).filter(d => d.date > today && d.date <= localDayKey(last) && !['planned', 'race'].includes(d.source)).forEach(d => {
+    out[d.date] = d.type === 'rest' || !d.blocks?.length ? null : {
+      name: d.title, description: sessionText(d.blocks, [d.objective, d.reason].filter(Boolean).join('\n')), type: 'Ride', category: 'WORKOUT',
+      moving_time: Math.round(blocksMinutes(d.blocks) * 60), tags: [`coach:${d.type}`], trainingType: d.type,
+    };
+  });
+  return out;
+}
+
 /** Today's session as an Intervals.icu workout, or null on a rest or race day. */
 export function watchWorkout(day) {
   const { cal, base, adapted, readiness, targets } = day;
   if (cal.race || base.rest || readiness.level === 'rest' || !adapted?.blocks?.length) return null;
   const why = whyChanged(day);
-  const notes = [base.notes || adapted.objective, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
+  const notes = [base.notes || adapted.objective, base.reason, why, base.source === 'planned' ? null : targets?.why, !why && day.changes.length ? `Adapté aujourd’hui : ${day.changes.join(', ')}.` : null].filter(Boolean).join('\n');
   return {
     name: adapted.title, description: sessionText(adapted.blocks, notes), type: 'Ride', category: 'WORKOUT',
     moving_time: Math.round(blocksMinutes(adapted.blocks) * 60), tags: [`coach:${adapted.trainingType}`], trainingType: adapted.trainingType,
@@ -563,6 +607,7 @@ export function buildSnapshot(day, { ftp = null, source = 'app' } = {}) {
     source,
     date: day.today,
     generatedAt: new Date().toISOString(),
+    why: base.reason || null,
     phase: `${phaseInfo.label}${seasonState.isRecoveryWeek ? ' · récup' : ` · S${seasonState.weekInCycle}/${seasonState.cycleLen}`}`,
     form: { tsb: physio.tsb != null ? Math.round(physio.tsb) : null, ctl: physio.ctl != null ? Math.round(physio.ctl) : null, label: form.label, tone: form.tone },
     readiness: { score: readiness.score, title: level.title, tone: level.tone },
